@@ -15,7 +15,8 @@ export type PrintSection =
   | { type: 'note'; text: string };
 
 /** Wide tables, such as the monthly vehicle sheet, print on a landscape page. */
-export type PrintDocument = { title: string; subtitle?: string; sections: PrintSection[]; landscape?: boolean; fileName?: string };
+/** `aside` sits on the right of the title line, e.g. the trip dates. */
+export type PrintDocument = { title: string; subtitle?: string; aside?: string; sections: PrintSection[]; landscape?: boolean; fileName?: string };
 
 export type PrintFonts = { latin?: string; latinBold?: string; urdu?: string; urduBold?: string };
 
@@ -52,7 +53,7 @@ function section(s: PrintSection): string {
   const head = s.head.map((h, i) => `<th class="${num.has(i) ? 'n' : ''}">${esc(h)}</th>`).join('');
   const body = s.rows.map((r) => `<tr>${cells(r)}</tr>`).join('');
   const foot = s.foot ? `<tfoot><tr>${cells(s.foot)}</tr></tfoot>` : '';
-  return `<section>${title}<table class="sheet"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${foot}</table></section>`;
+  return `<section>${title}<table class="sheet${s.head.length === 2 ? ' two' : ''}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${foot}</table></section>`;
 }
 
 /** Print layouts favour readability over matching the phone screen (SRS 09). */
@@ -76,12 +77,14 @@ body { font-family: ${lang === 'ur' ? `'PrintUrdu', 'PrintLatin'` : `'PrintLatin
 .wm-logo { max-width: 60%; max-height: 45%; opacity: 0.08; }
 .wm-text { font-size: 60pt; font-weight: 700; opacity: 0.06; transform: rotate(-28deg); text-align: center; line-height: 1.6; }
 main { position: relative; z-index: 1; }
-header { border-bottom: 2pt solid #121412; padding-bottom: 8pt; margin-bottom: 12pt; }
+header { border-bottom: 2pt solid #121412; padding-bottom: 6pt; margin-bottom: 8pt; }
 .company { font-size: 17pt; font-weight: 700; color: #121412; }
 .contact { font-size: 9.5pt; color: #4B5165; }
-h1 { font-size: 14pt; margin: 10pt 0 0; }
+h1 { font-size: 14pt; margin: 0; }
+.title-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; margin-top: 8pt; }
+.aside { font-size: 11pt; font-weight: 700; white-space: nowrap; }
 .subtitle { font-size: 10pt; color: #4B5165; }
-h2 { font-size: 11pt; margin: 14pt 0 5pt; color: #121412; text-transform: uppercase; letter-spacing: 0.02em; break-after: avoid; }
+h2 { font-size: 11pt; margin: 10pt 0 4pt; color: #121412; text-transform: uppercase; letter-spacing: 0.02em; break-after: avoid; }
 section { break-inside: auto; }
 .pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18pt; border-top: 0.75pt solid #8E939E; }
 .pair { display: flex; justify-content: space-between; gap: 10pt; border-bottom: 0.75pt solid #8E939E; padding: 3pt 2pt; break-inside: avoid; }
@@ -91,10 +94,11 @@ section { break-inside: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
-table.sheet th { text-align: center; background: #DADBDF; font-weight: 700; text-transform: uppercase; font-size: 8.8pt; padding: 4pt 3pt; border: 0.75pt solid #6F7480; }
-table.sheet td { padding: 3.5pt 4pt; border: 0.75pt solid #8E939E; vertical-align: top; overflow-wrap: anywhere; }
+table.sheet th.n { text-align: end; }
+table.sheet th { text-align: start; background: #DADBDF; font-weight: 700; text-transform: uppercase; font-size: 8.8pt; padding: 4pt 6pt; border: 0.75pt solid #6F7480; }
+table.sheet td { padding: 3.5pt 6pt; border: 0.75pt solid #8E939E; vertical-align: top; overflow-wrap: anywhere; }
 table.sheet tfoot td { font-weight: 700; background: #EEEFF2; border-top: 1.2pt solid #121412; }
-table.grid td { padding: 3.5pt 5pt; border: 0.75pt solid #8E939E; }
+table.grid td { padding: 3.5pt 6pt; border: 0.75pt solid #8E939E; }
 table.grid td:first-child { font-weight: 700; text-transform: uppercase; background: #EEEFF2; width: 22%; }
 .n { text-align: end; white-space: nowrap; }
 .nw { white-space: nowrap; }
@@ -102,7 +106,10 @@ table.grid td:first-child { font-weight: 700; text-transform: uppercase; backgro
 [dir=rtl] h2, [dir=rtl] th, [dir=rtl] .k { letter-spacing: 0; }
 .sub { font-size: 8.5pt; color: #4B5165; margin-top: 1pt; }
 .totals-wrap { display: flex; flex-direction: column; align-items: flex-end; break-inside: avoid; }
-table.totals { width: 46%; min-width: 220pt; margin-top: 10pt; }
+table.totals { width: 56%; margin-top: 8pt; }
+table.totals th { width: 50%; }
+/* Two-column sheets: the amount column lines up with the grid's right column and the totals values. */
+table.sheet.two td:last-child, table.sheet.two th:last-child, table.grid td:last-child { width: 28%; }
 table.totals th { text-align: start; text-transform: uppercase; font-weight: 700; font-size: 9.5pt; padding: 3.5pt 6pt; border: 0.75pt solid #8E939E; background: #EEEFF2; }
 table.totals td { padding: 3.5pt 6pt; border: 0.75pt solid #8E939E; }
 table.totals tr.result th, table.totals tr.result td { border-top: 1.4pt solid #121412; font-size: 11pt; font-weight: 700; background: #E3E4E8; }
@@ -112,7 +119,7 @@ footer { margin-top: 18pt; font-size: 8.5pt; color: #4B5165; }
 <div class="wm">${watermark}</div>
 <main>
 <header><div class="company">${esc(name)}</div>${contact ? `<div class="contact">${contact}</div>` : ''}
-<h1>${esc(doc.title)}</h1>${doc.subtitle ? `<div class="subtitle">${esc(doc.subtitle)}</div>` : ''}</header>
+<div class="title-row"><h1>${esc(doc.title)}</h1>${doc.aside ? `<div class="aside">${esc(doc.aside)}</div>` : ''}</div>${doc.subtitle ? `<div class="subtitle">${esc(doc.subtitle)}</div>` : ''}</header>
 ${doc.sections.map(section).join('\n')}
 <footer>${esc(t('report.generatedOn'))}: ${formatDate(today())}</footer>
 </main></body></html>`;

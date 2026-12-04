@@ -67,7 +67,6 @@ export function caseDocument(v: CaseView, t: Translate): PrintDocument {
   const hasReturn = v.returnLeg !== null || v.adaReturn.length > 0;
 
   const header: (string | null)[][] = [
-    [t('report.vehicleLabel'), h.vehicle ?? '–', dates.length ? `\u2066${[...new Set(dates)].join(' – ')}\u2069` : null],
     [t('fields.caseNo'), v.caseRow.case_no, t(`status.${v.summary.status}`)],
     [t('fields.route'), route ?? '–', null],
     [t('trip.outwardBroker'), outwardBroker ?? '–', formatPKR(st.outwardFreight)],
@@ -106,7 +105,9 @@ export function caseDocument(v: CaseView, t: Translate): PrintDocument {
       [t('trip.netProfit'), formatPKR(totalFreight - st.expenses)],
     ] },
   ];
-  return { title: t('trip.sheet'), sections, fileName: `${t('trip.sheet')} - ${t('fields.caseNo')} ${v.caseRow.case_no}${h.vehicle ? ` - ${h.vehicle}` : ''}` };
+  const title = h.vehicle ? `${t('trip.sheet')}  |  ${t('report.vehicleLabel')} ${h.vehicle}` : t('trip.sheet');
+  const aside = dates.length ? `\u2066${[...new Set(dates)].join(' – ')}\u2069` : undefined;
+  return { title, aside, sections, fileName: `${t('trip.sheet')} - ${t('fields.caseNo')} ${v.caseRow.case_no}${h.vehicle ? ` - ${h.vehicle}` : ''}` };
 }
 
 export function partyDocument(account: PartyAccount, t: Translate, subtitle?: string): PrintDocument {
