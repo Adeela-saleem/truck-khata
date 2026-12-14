@@ -12,13 +12,16 @@ import { listParties, partyAccount } from './parties';
 
 export type ReportKind = 'vehicle' | 'cycles' | 'confirmed' | 'provisional' | 'ada' | 'party' | 'bills' | 'insurance';
 
-export type ReportFilter = { range: DateRange; caseNo?: string; vehicle?: string; party?: string; route?: string; direction?: Direction };
+export const fixedCostKeys = ['salary', 'tyre', 'munshiyana', 'spare', 'trolley'] as const;
+export type FixedCostKey = (typeof fixedCostKeys)[number];
+export type ManualMonthlyCosts = Partial<Record<FixedCostKey, number | null>>;
+export type ReportFilter = { range: DateRange; caseNo?: string; vehicle?: string; party?: string; route?: string; direction?: Direction; manualCosts?: ManualMonthlyCosts };
 
 export type ColumnType = 'text' | 'money' | 'date' | 'status';
 export type ReportColumn = { key: string; label: string; type: ColumnType };
 export type ReportRow = Record<string, string | number | null>;
 /** `label` is a translation key; `text` is used as-is instead, for names typed by the user. */
-export type ReportTotal = { label: string; text?: string; value: number; tone?: 'good' | 'bad' | 'muted' };
+export type ReportTotal = { label: string; text?: string; value: number; tone?: 'good' | 'bad' | 'muted'; cost?: boolean; empty?: boolean };
 export type ReportResult = { kind: ReportKind; columns: ReportColumn[]; rows: ReportRow[]; totals: ReportTotal[] };
 
 const col = (key: string, label: string, type: ColumnType = 'text'): ReportColumn => ({ key, label, type });
@@ -91,17 +94,39 @@ async function vehicleReport(db: Db, filter: ReportFilter): Promise<ReportResult
     .sort((a, b) => (a.outwardDate ?? '').localeCompare(b.outwardDate ?? ''));
   // Bills counted in a trip are already in that trip's profit.
   const bills = (await listBills(db, { range: filter.range, vehicle: filter.vehicle })).filter((b) => !b.count_in_profit);
+  const fixedMatch: { key: FixedCostKey; match: RegExp }[] = [
+    { key: 'salary', match: /salary|salar|slary|tankhwa|تنخواہ/i },
+    { key: 'tyre', match: /tyre|tire|ٹائر/i },
+    { key: 'munshiyana', match: /munshi|منشی/i },
+    { key: 'spare', match: /spare|part|پرزے|پرزہ/i },
+    { key: 'trolley', match: /trol|trali|troli|rent|ٹرالی/i },
+  ];
+  const fixed = new Map<FixedCostKey, number>(fixedMatch.map((c) => [c.key, 0]));
   const overheads = new Map<string, number>();
   for (const b of bills) {
     for (const l of b.lines) {
       const name = l.description.trim() || b.vendor;
+      const known = fixedMatch.find((c) => c.match.test(name));
+      if (known) {
+        fixed.set(known.key, (fixed.get(known.key) ?? 0) + l.amount);
+        continue;
+      }
       const key = name.toLowerCase();
       const found = [...overheads.keys()].find((k) => k.toLowerCase() === key) ?? name;
       overheads.set(found, (overheads.get(found) ?? 0) + l.amount);
     }
   }
+  const manual = filter.manualCosts ?? {};
+  const resolvedFixed = fixedMatch.map((c) => {
+    const hasManual = Object.prototype.hasOwnProperty.call(manual, c.key);
+    const mVal = manual[c.key];
+    const billVal = fixed.get(c.key) ?? 0;
+    const value = hasManual ? (mVal ?? 0) : billVal;
+    const empty = hasManual && mVal === null;
+    return { key: c.key, value, empty };
+  });
   const tripProfit = sum(rows.map((r) => r.profit));
-  const overheadTotal = sum([...overheads.values()]);
+  const overheadTotal = sum([...resolvedFixed.map((x) => x.value), ...overheads.values()]);
   return {
     kind: 'vehicle',
     columns: [
@@ -118,7 +143,8 @@ async function vehicleReport(db: Db, filter: ReportFilter): Promise<ReportResult
       { label: 'expenseType.oil', value: sum(rows.map((r) => r.oil)) },
       { label: 'report.tripExpenses', value: sum(rows.map((r) => r.tripExp)) },
       { label: 'report.grossProfit', value: tripProfit, tone: 'good' },
-      ...[...overheads.entries()].map(([text, value]): ReportTotal => ({ label: '', text, value: -value, tone: 'bad' })),
+      ...resolvedFixed.map(({ key, value, empty }): ReportTotal => ({ label: `report.costs.${key}`, value: -value, tone: 'bad', cost: true, empty })),
+      ...[...overheads.entries()].map(([text, value]): ReportTotal => ({ label: '', text, value: -value, tone: 'bad', cost: true })),
       { label: 'report.bachat', value: tripProfit - overheadTotal, tone: tripProfit - overheadTotal < 0 ? 'bad' : 'good' },
     ],
   };

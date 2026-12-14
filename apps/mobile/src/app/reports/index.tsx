@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { formatDate } from '../../domain/dates';
-import { formatPKR } from '../../domain/money';
+import { formatDate, parseISODate } from '../../domain/dates';
+import { formatPKR, parseMoney } from '../../domain/money';
 import { reportToCsv } from '../../print/csv';
 import { reportToDocument } from '../../print/html';
-import { buildReport, type ReportColumn, type ReportKind, type ReportRow } from '../../repo/reports';
+import { buildReport, fixedCostKeys, type FixedCostKey, type ManualMonthlyCosts, type ReportColumn, type ReportKind, type ReportRow } from '../../repo/reports';
 import { shareTextFile } from '../../services/files';
 import { useApp, useData } from '../../ui/context';
 import { Banner, Button, Card, Chips, Empty, Field, Line, SummaryCard } from '../../ui/controls';
@@ -23,21 +23,40 @@ const filtersFor: Record<ReportKind, ('caseNo' | 'vehicle' | 'party' | 'route')[
 };
 
 export default function Reports() {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const print = usePrint();
   const { run } = useAction();
   const [kind, setKind] = useState<ReportKind>('vehicle');
   const [choice, setChoice] = useState<RangeChoice>('month');
   const [custom, setCustom] = useState({ from: null as string | null, to: null as string | null });
   const [filters, setFilters] = useState({ caseNo: '', vehicle: '', party: '', route: '' });
+  const [manualText, setManualText] = useState<Record<FixedCostKey, string>>({ salary: '', tyre: '', munshiyana: '', spare: '', trolley: '' });
   const range = rangeFor(choice, custom);
   const applied = Object.fromEntries(filtersFor[kind].map((k) => [k, filters[k]]));
-  const request = { range, ...applied };
-  const { data: report } = useData((d) => buildReport(d, kind, request), [kind, range.from, range.to, JSON.stringify(applied)]);
+
+  const manualCosts = useMemo<ManualMonthlyCosts>(() => {
+    const out: ManualMonthlyCosts = {};
+    for (const k of fixedCostKeys) {
+      const txt = manualText[k].trim();
+      if (txt === '') {
+        out[k] = null;
+      } else {
+        const parsed = parseMoney(txt);
+        if (parsed !== null) out[k] = parsed;
+      }
+    }
+    return out;
+  }, [manualText]);
+
+  const request = { range, ...applied, ...(kind === 'vehicle' ? { manualCosts } : {}) };
+  const { data: report } = useData((d) => buildReport(d, kind, request), [kind, range.from, range.to, JSON.stringify(applied), kind === 'vehicle' ? JSON.stringify(manualCosts) : '']);
   const active = Object.values(applied).filter(Boolean).length;
 
   const title = t(`report.${kind}`);
   const period = range.from || range.to ? `${t('report.period')}: ${formatDate(range.from) || '...'} - ${formatDate(range.to) || '...'}` : t('range.all');
+  const monthLabel = range.from
+    ? parseISODate(range.from).toLocaleDateString(lang === 'ur' ? 'ur-PK' : 'en-GB', { month: 'short', year: 'numeric' })
+    : t('range.all');
   const show = (col: ReportColumn, row: ReportRow) => {
     const value = row[col.key];
     if (col.type === 'money') return formatPKR(Number(value ?? 0));
@@ -64,8 +83,15 @@ export default function Reports() {
     >
       <Chips label={t('report.kind')} value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: t(`report.${k}`) }))} />
       <RangePicker choice={choice} onChoice={setChoice} custom={custom} onCustom={setCustom} />
-      {kind === 'vehicle' && <Banner tone="info" icon="information-outline" text={t('report.vehicleHint')} />}
+      {kind === 'vehicle' && <Banner tone="info" icon="information-outline" text={t('report.manualHint')} />}
       {kind === 'vehicle' && <Field caps label={t('fields.vehicle')} value={filters.vehicle} onChange={(vehicle) => setFilters({ ...filters, vehicle })} />}
+      {kind === 'vehicle' && (
+        <Card>
+          {fixedCostKeys.map((k) => (
+            <Field key={k} keyboard="numeric" label={t(`report.costs.${k}`)} placeholder="—" value={manualText[k]} onChange={(v) => setManualText((prev) => ({ ...prev, [k]: v }))} />
+          ))}
+        </Card>
+      )}
       {kind !== 'vehicle' && <FilterPanel activeCount={active}>
         {filtersFor[kind].includes('caseNo') && <Field caps label={t('fields.caseNo')} value={filters.caseNo} onChange={(caseNo) => setFilters({ ...filters, caseNo })} />}
         {filtersFor[kind].includes('vehicle') && <Field caps label={t('fields.vehicle')} value={filters.vehicle} onChange={(vehicle) => setFilters({ ...filters, vehicle })} />}
@@ -75,14 +101,14 @@ export default function Reports() {
       {report && report.totals.length > 0 && (
         // The last total is the one the report exists for (profit, balance or bachat).
         <SummaryCard
-          rows={report.totals.slice(0, -1).map((x) => ({ label: x.text ?? t(x.label), value: formatPKR(x.value), tone: x.tone }))}
+          rows={report.totals.slice(0, -1).map((x) => ({ label: x.text ?? t(x.label), value: x.empty ? '—' : formatPKR(x.value), tone: x.tone }))}
           headline={(() => { const x = report.totals[report.totals.length - 1]; return { label: x.text ?? t(x.label), value: formatPKR(x.value), tone: x.tone }; })()}
         />
       )}
       {report && report.rows.length > 0 && (
         <View style={{ gap: space.sm }}>
           <T variant="small" color={colors.muted}>{t('report.records')}: {report.rows.length}  |  {period}</T>
-          <Button icon="printer-outline" label={t('actions.print')} onPress={() => print(() => reportToDocument(report, title, period, t))} />
+          <Button icon="printer-outline" label={t('actions.print')} onPress={() => print(() => reportToDocument(report, title, period, t, { vehicle: filters.vehicle.trim().toUpperCase() || undefined, monthLabel }))} />
           <Button tone="plain" icon="microsoft-excel" label={t('actions.shareCsv')} onPress={() => run(() => shareTextFile(`${kind}-report.csv`, reportToCsv(report, t), 'text/csv'))} />
         </View>
       )}

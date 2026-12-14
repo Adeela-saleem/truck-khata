@@ -1,4 +1,4 @@
-import { formatDate, today } from '../domain/dates';
+import { formatDate, localDay, today } from '../domain/dates';
 import { formatPKR } from '../domain/money';
 import { hasUrdu, type Lang, type Translate } from '../i18n';
 import type { Company } from '../repo/settings';
@@ -6,17 +6,16 @@ import type { ReportResult } from '../repo/reports';
 
 export type PrintSection =
   | { type: 'pairs'; title?: string; pairs: [string, string | null | undefined][] }
-  /** With `details`, lines after the first in a cell print smaller underneath (e.g. diesel slip details). */
-  | { type: 'table'; title?: string; head: string[]; rows: (string | null)[][]; numeric?: number[]; foot?: (string | null)[]; nowrap?: number[]; details?: boolean }
+  | { type: 'table'; title?: string; head: string[]; rows: (string | null)[][]; numeric?: number[]; bold?: number[]; foot?: (string | null)[]; nowrap?: number[]; details?: boolean }
   /** A ruled sheet without a header row: label in the first column, values after it. */
-  | { type: 'grid'; title?: string; rows: (string | null)[][]; numeric?: number[] }
+  | { type: 'grid'; title?: string; rows: (string | null)[][]; numeric?: number[]; compact?: boolean }
   /** Totals sit in a box at the bottom right, as written under a paper sheet; the last line is the result. */
-  | { type: 'totals'; title?: string; totals: [string, string][] }
+  | { type: 'totals'; title?: string; totals: [string, string][]; note?: string; compact?: boolean; firstBold?: boolean }
   | { type: 'note'; text: string };
 
 /** Wide tables, such as the monthly vehicle sheet, print on a landscape page. */
-/** `aside` sits on the right of the title line, e.g. the trip dates. */
-export type PrintDocument = { title: string; subtitle?: string; aside?: string; sections: PrintSection[]; landscape?: boolean; fileName?: string };
+/** `badge` renders as a dark pill next to the title (e.g. V# 1360); `aside` sits on the right of the title line. */
+export type PrintDocument = { title: string; badge?: string; subtitle?: string; aside?: string; asideLabel?: string; sections: PrintSection[]; landscape?: boolean; fileName?: string };
 
 export type PrintFonts = { latin?: string; latinBold?: string; urdu?: string; urduBold?: string };
 
@@ -34,12 +33,21 @@ function section(s: PrintSection): string {
     return `<section>${title}<div class="pairs">${rows.join('')}</div></section>`;
   }
   if (s.type === 'totals') {
-    const rows = s.totals.map(([k, v], i) => `<tr class="${i === s.totals.length - 1 ? 'result' : ''}"><th>${esc(k)}</th><td class="n">${esc(v)}</td></tr>`);
-    return `<section class="totals-wrap">${title}<table class="totals"><tbody>${rows.join('')}</tbody></table></section>`;
+    const rows = s.totals.map(([k, v], i) => {
+      const cls = [i === s.totals.length - 1 ? 'result' : '', s.firstBold && i === 0 ? 'first-bold' : ''].filter(Boolean).join(' ');
+      return `<tr class="${cls}"><th>${esc(k)}</th><td class="n">${esc(v)}</td></tr>`;
+    });
+    const table = `<table class="totals${s.compact ? ' compact' : ''}"><tbody>${rows.join('')}</tbody></table>`;
+    if (s.note) {
+      const lines = s.note.split('\n').filter(Boolean).map((l) => `<div>${esc(l)}</div>`).join('');
+      return `<section class="totals-wrap with-note">${title}<div class="totals-note">${lines}</div>${table}</section>`;
+    }
+    return `<section class="totals-wrap">${title}${table}</section>`;
   }
   const num = new Set(s.numeric ?? []);
+  const bold = new Set(s.type === 'table' ? s.bold ?? [] : []);
   const keep = new Set(s.type === 'table' ? s.nowrap ?? [] : []);
-  const cls = (i: number) => [num.has(i) ? 'n' : '', keep.has(i) ? 'nw' : ''].join(' ').trim();
+  const cls = (i: number) => [num.has(i) ? 'n' : '', bold.has(i) ? 'b' : '', keep.has(i) ? 'nw' : ''].join(' ').trim();
   const detailed = s.type === 'table' && s.details;
   const text = (c: string | null) => {
     if (!detailed || !c?.includes('\n')) return esc(c);
@@ -48,7 +56,7 @@ function section(s: PrintSection): string {
   };
   const cells = (r: (string | null)[], tag: 'td' | 'th' = 'td') => r.map((c, i) => `<${tag} class="${cls(i)}">${text(c)}</${tag}>`).join('');
   if (s.type === 'grid') {
-    return `<section>${title}<table class="grid"><tbody>${s.rows.map((r) => `<tr>${cells(r)}</tr>`).join('')}</tbody></table></section>`;
+    return `<section>${title}<table class="grid${s.compact ? ' compact' : ''}"><tbody>${s.rows.map((r) => `<tr>${cells(r)}</tr>`).join('')}</tbody></table></section>`;
   }
   const head = s.head.map((h, i) => `<th class="${num.has(i) ? 'n' : ''}">${esc(h)}</th>`).join('');
   const body = s.rows.map((r) => `<tr>${cells(r)}</tr>`).join('');
@@ -63,6 +71,10 @@ export function renderDocument(doc: PrintDocument, company: Company, lang: Lang,
     ? `<img class="wm-logo" src="${esc(company.logo)}" alt="" />`
     : `<div class="wm-text">${esc(name)}</div>`;
   const contact = [company.phone, company.address].filter(Boolean).map(esc).join(' &nbsp;|&nbsp; ');
+  const generated = `${esc(t('report.generatedOn'))}: ${formatDate(today())}`;
+  const aside = doc.aside
+    ? `<div class="aside">${doc.asideLabel ? `<span class="aside-label">${esc(doc.asideLabel)}</span>` : ''}<span class="aside-val">${esc(doc.aside)}</span></div>`
+    : '';
   return `<!DOCTYPE html>
 <html lang="${lang}" dir="${lang === 'ur' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -77,14 +89,22 @@ body { font-family: ${lang === 'ur' ? `'PrintUrdu', 'PrintLatin'` : `'PrintLatin
 .wm-logo { max-width: 60%; max-height: 45%; opacity: 0.08; }
 .wm-text { font-size: 60pt; font-weight: 700; opacity: 0.06; transform: rotate(-28deg); text-align: center; line-height: 1.6; }
 main { position: relative; z-index: 1; }
-header { border-bottom: 2pt solid #121412; padding-bottom: 6pt; margin-bottom: 8pt; }
-.company { font-size: 17pt; font-weight: 700; color: #121412; }
-.contact { font-size: 9.5pt; color: #4B5165; }
-h1 { font-size: 14pt; margin: 0; }
-.title-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; margin-top: 8pt; }
-.aside { font-size: 11pt; font-weight: 700; white-space: nowrap; }
-.subtitle { font-size: 10pt; color: #4B5165; }
-h2 { font-size: 11pt; margin: 10pt 0 4pt; color: #121412; text-transform: uppercase; letter-spacing: 0.02em; break-after: avoid; }
+header { border-bottom: 2pt solid #121412; padding-bottom: 10pt; margin-bottom: 14pt; }
+.brand-row { text-align: center; }
+.company { font-size: 13pt; font-weight: 700; color: #121412; text-transform: uppercase; letter-spacing: 0.03em; }
+.contact { font-size: 9pt; color: #4B5165; margin-top: 2pt; text-align: center; }
+h1 { font-size: 20pt; font-weight: 700; margin: 0; color: #121412; line-height: 1.2; }
+.title-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 12pt; margin-top: 8pt; }
+.title-main { display: block; white-space: nowrap; }
+.title-main h1 { display: inline-block; white-space: nowrap; vertical-align: baseline; }
+.badge { display: inline-block; vertical-align: baseline; position: relative; top: 3pt; margin-inline-start: 10pt; background: #15192B; color: #fff; font-size: 10.5pt; font-weight: 700; padding: 2pt 12pt 7pt; border-radius: 5pt; white-space: nowrap; line-height: 1.1; }
+.title-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2pt; }
+.generated { font-size: 9pt; color: #4B5165; white-space: nowrap; line-height: 1.2; }
+.aside { display: flex; align-items: baseline; gap: 8pt; white-space: nowrap; }
+.aside-label { font-size: 8.5pt; font-weight: 700; color: #4B5165; text-transform: uppercase; letter-spacing: 0.04em; }
+.aside-val { font-size: 12pt; font-weight: 700; color: #121412; }
+.subtitle { font-size: 10pt; color: #4B5165; margin-top: 2pt; }
+h2 { font-size: 11pt; margin: 14pt 0 5pt; color: #121412; text-transform: uppercase; letter-spacing: 0.02em; break-after: avoid; }
 section { break-inside: auto; }
 .pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18pt; border-top: 0.75pt solid #8E939E; }
 .pair { display: flex; justify-content: space-between; gap: 10pt; border-bottom: 0.75pt solid #8E939E; padding: 3pt 2pt; break-inside: avoid; }
@@ -95,33 +115,40 @@ table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
 table.sheet th.n { text-align: end; }
-table.sheet th { text-align: start; background: #DADBDF; font-weight: 700; text-transform: uppercase; font-size: 8.8pt; padding: 4pt 6pt; border: 0.75pt solid #6F7480; }
-table.sheet td { padding: 3.5pt 6pt; border: 0.75pt solid #8E939E; vertical-align: top; overflow-wrap: anywhere; }
+table.sheet th { text-align: start; background: #DADBDF; font-weight: 700; text-transform: uppercase; font-size: 8.5pt; padding: 4.5pt 6pt; border: 0.75pt solid #6F7480; }
+table.sheet td { padding: 4.5pt 6pt; border: 0.75pt solid #8E939E; vertical-align: middle; overflow-wrap: anywhere; }
 table.sheet tfoot td { font-weight: 700; background: #EEEFF2; border-top: 1.2pt solid #121412; }
-table.grid td { padding: 3.5pt 6pt; border: 0.75pt solid #8E939E; }
-table.grid td:first-child { font-weight: 700; text-transform: uppercase; background: #EEEFF2; width: 22%; }
+table.grid td { padding: 4pt 8pt; border: 0.75pt solid #8E939E; }
+table.grid td:first-child { font-weight: 700; text-transform: uppercase; background: #EEEFF2; width: 22%; font-size: 9pt; }
+table.grid.compact { width: auto; min-width: 0; border-collapse: collapse; }
+table.grid.compact td { padding: 3pt 10pt 5pt; white-space: nowrap; border: 0.75pt solid #8E939E; }
+table.grid.compact td:first-child { width: auto; background: #EEEFF2; font-weight: 700; text-transform: uppercase; font-size: 9pt; }
+table.grid.compact td:last-child { width: auto; min-width: 32pt; text-align: center; font-weight: 700; }
 .n { text-align: end; white-space: nowrap; }
+.b { font-weight: 700; }
 .nw { white-space: nowrap; }
 /* Spacing letters apart breaks joined Urdu script. */
-[dir=rtl] h2, [dir=rtl] th, [dir=rtl] .k { letter-spacing: 0; }
-.sub { font-size: 8.5pt; color: #4B5165; margin-top: 1pt; }
+[dir=rtl] .company, [dir=rtl] h2, [dir=rtl] th, [dir=rtl] .k, [dir=rtl] .aside-label { letter-spacing: 0; }
+.sub { font-size: 8.5pt; color: #4B5165; margin-top: 1.5pt; }
 .totals-wrap { display: flex; flex-direction: column; align-items: flex-end; break-inside: avoid; }
-table.totals { width: 56%; margin-top: 8pt; }
-table.totals th { width: 50%; }
-/* Two-column sheets: the amount column lines up with the grid's right column and the totals values. */
-table.sheet.two td:last-child, table.sheet.two th:last-child, table.grid td:last-child { width: 28%; }
-table.totals th { text-align: start; text-transform: uppercase; font-weight: 700; font-size: 9.5pt; padding: 3.5pt 6pt; border: 0.75pt solid #8E939E; background: #EEEFF2; }
-table.totals td { padding: 3.5pt 6pt; border: 0.75pt solid #8E939E; }
+.totals-wrap.with-note { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 18pt; margin-top: 12pt; }
+.totals-note { font-size: 8.5pt; color: #4B5165; line-height: 1.5; max-width: 56%; }
+table.totals { width: 58%; margin-top: 10pt; }
+.totals-wrap.with-note table.totals { margin-top: 0; }
+table.totals.compact { width: 32%; min-width: 220pt; }
+table.totals th { width: 52%; text-align: start; text-transform: uppercase; font-weight: 700; font-size: 9pt; padding: 4.5pt 7pt; border: 0.75pt solid #8E939E; background: #EEEFF2; }
+table.totals td { padding: 4.5pt 7pt; border: 0.75pt solid #8E939E; }
+table.totals tr.first-bold td { font-weight: 700; }
 table.totals tr.result th, table.totals tr.result td { border-top: 1.4pt solid #121412; font-size: 11pt; font-weight: 700; background: #E3E4E8; }
+/* Two-column sheets: the amount column lines up with the grid's right column and the totals values. */
+table.sheet.two td:last-child, table.sheet.two th:last-child, table.grid:not(.compact) td:last-child { width: 28%; }
 .note { font-size: 9.5pt; color: #4B5165; }
-footer { margin-top: 18pt; font-size: 8.5pt; color: #4B5165; }
 </style></head><body>
 <div class="wm">${watermark}</div>
 <main>
-<header><div class="company">${esc(name)}</div>${contact ? `<div class="contact">${contact}</div>` : ''}
-<div class="title-row"><h1>${esc(doc.title)}</h1>${doc.aside ? `<div class="aside">${esc(doc.aside)}</div>` : ''}</div>${doc.subtitle ? `<div class="subtitle">${esc(doc.subtitle)}</div>` : ''}</header>
+<header><div class="brand-row"><div class="company">${esc(name)}</div></div>${contact ? `<div class="contact">${contact}</div>` : ''}
+<div class="title-row"><div class="title-main"><h1>${esc(doc.title)}</h1>${doc.badge ? `<span class="badge">${esc(doc.badge)}</span>` : ''}</div><div class="title-right">${aside}<div class="generated">${generated}</div></div></div>${doc.subtitle ? `<div class="subtitle">${esc(doc.subtitle)}</div>` : ''}</header>
 ${doc.sections.map(section).join('\n')}
-<footer>${esc(t('report.generatedOn'))}: ${formatDate(today())}</footer>
 </main></body></html>`;
 }
 
@@ -129,7 +156,73 @@ export function needsUrduFont(doc: PrintDocument, company: Company, lang: Lang):
   return lang === 'ur' || hasUrdu(JSON.stringify(doc)) || hasUrdu(company.name) || hasUrdu(company.address);
 }
 
-export function reportToDocument(report: ReportResult, title: string, subtitle: string, t: Translate): PrintDocument {
+const plainMoney = (paisa: number): string => {
+  const abs = Math.abs(paisa);
+  const fraction = abs % 100;
+  const whole = String(Math.trunc(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${paisa < 0 ? '-' : ''}${whole}${fraction ? `.${String(fraction).padStart(2, '0')}` : ''}`;
+};
+
+const shortDate = (value: string | null | undefined): string => {
+  if (!value) return '—';
+  const [y, m, d] = localDay(value).split('-');
+  return y && m && d ? `${Number(d)}-${Number(m)}-${y.slice(-2)}` : value;
+};
+
+const groupNum = (value: string | null | undefined): string => {
+  if (!value) return '0';
+  const n = Number(String(value).replace(/,/g, ''));
+  return Number.isFinite(n) ? n.toLocaleString('en-US') : String(value);
+};
+
+export type ReportPrintOpts = { vehicle?: string; monthLabel?: string };
+
+export function reportToDocument(report: ReportResult, title: string, subtitle: string, t: Translate, opts?: ReportPrintOpts): PrintDocument {
+  if (report.kind === 'vehicle') {
+    const labelMap: Record<string, string> = {
+      outwardDate: 'fields.date',
+      returnDate: 'fields.date',
+      returnFreight: 'report.shortReturn',
+      returnCommission: 'report.shortReturnCom',
+      litres: 'report.shortLitre',
+      tripExp: 'report.shortTripExp',
+      profit: 'report.shortProfit',
+    };
+    const cols = report.columns.filter((c) => c.key !== 'caseNo');
+    const numeric = cols.flatMap((c, i) => (c.type === 'money' || c.key === 'litres' ? [i] : []));
+    const bold = cols.flatMap((c, i) => (c.key === 'profit' ? [i] : []));
+    const nowrap = cols.flatMap((c, i) => (c.type === 'date' || c.key === 'vehicle' || c.key === 'profit' ? [i] : []));
+    const rows = report.rows.map((row) => cols.map((c) => {
+      const val = row[c.key];
+      if (c.type === 'money') return plainMoney(Number(val ?? 0));
+      if (c.type === 'date') return shortDate(val as string | null);
+      if (c.key === 'litres') return groupNum(val as string | null);
+      if (c.key === 'weight' && typeof val === 'string') return val.replace(/\s*\/\s*/g, '/');
+      return val === null || val === undefined || val === '' ? '—' : String(val);
+    }));
+    const gross = report.totals.find((x) => x.label === 'report.grossProfit')?.value ?? 0;
+    const bachat = report.totals.find((x) => x.label === 'report.bachat')?.value ?? 0;
+    const costs = report.totals.filter((x) => x.cost || x.label === '');
+    const totals: [string, string][] = [
+      [t('report.shortTotal'), plainMoney(gross)],
+      ...costs.map((x): [string, string] => [x.text ?? t(x.label), x.empty ? '—' : plainMoney(Math.abs(x.value))]),
+      [t('report.shortProfit'), plainMoney(bachat)],
+    ];
+    const note = `${t('report.monthlyFormula1')}\n${t('report.monthlyFormula2')}`;
+    const badge = opts?.vehicle ? `${t('report.vehicleLabel')} ${opts.vehicle}` : undefined;
+    return {
+      title: t('report.monthlyReport'),
+      badge,
+      asideLabel: opts?.monthLabel ? t('report.monthLabel') : undefined,
+      aside: opts?.monthLabel,
+      sections: [
+        { type: 'table', head: cols.map((c) => t(labelMap[c.key] ?? c.label)), rows, numeric, bold, nowrap },
+        { type: 'totals', totals, note, compact: true, firstBold: true },
+      ],
+      landscape: true,
+    };
+  }
+
   const numeric = report.columns.flatMap((c, i) => (c.type === 'money' ? [i] : []));
   const show = (c: ReportResult['columns'][number], value: string | number | null | undefined) => {
     if (value === null || value === undefined || value === '') return '';
@@ -146,10 +239,6 @@ export function reportToDocument(report: ReportResult, title: string, subtitle: 
     rows: report.rows.map((row) => report.columns.map((c) => (c.type === 'money' ? formatPKR(Number(row[c.key] ?? 0)) : show(c, row[c.key])))),
     foot: report.foot ? report.columns.map((c, i) => (i === 0 && typeof report.foot?.[c.key] === 'string' ? t(String(report.foot[c.key])) : show(c, report.foot?.[c.key]))) : undefined,
   }];
-  // The monthly sheet's bottom block: the trips' profit, each monthly cost, then the profit left.
-  const totals = report.kind === 'vehicle'
-    ? report.totals.slice(report.totals.findIndex((x) => x.label === 'report.grossProfit'))
-    : report.totals;
-  if (totals.length) sections.push({ type: 'totals', totals: totals.map((x) => [x.text ?? t(x.label), formatPKR(x.value)]) });
+  if (report.totals.length) sections.push({ type: 'totals', totals: report.totals.map((x) => [x.text ?? t(x.label), formatPKR(x.value)]) });
   return { title, subtitle, sections, landscape: report.columns.length > 9 };
 }

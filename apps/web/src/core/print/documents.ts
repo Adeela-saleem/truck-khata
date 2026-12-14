@@ -46,9 +46,9 @@ function routeLine(places: (string | null | undefined)[]): string | null {
 }
 
 /**
- * The trip sheet for the whole trip (going and return): V# and Case # once, the full route on one
- * line, each broker with its freight on the right, one two-column expense table with only the
- * expenses actually saved, then Total Freight, Total Expenses and Net Profit for the whole trip.
+ * The trip sheet for the whole trip (going and return): V# badge in the header, compact Case # box,
+ * a Trip Details table (Leg, Route, Broker, Date, Freight), an Expenses table with slip details on a
+ * second line, then Total Freight, Total Expenses and Net Profit for the whole trip.
  */
 export function caseDocument(v: CaseView, t: Translate): PrintDocument {
   const h = sheetHeader(v);
@@ -57,21 +57,18 @@ export function caseDocument(v: CaseView, t: Translate): PrintDocument {
   const st = sheetTotals(v);
   const outwardDate = v.outward?.trip_date ?? out?.entry_date ?? null;
   const returnDate = v.returnLeg?.trip_date ?? ret?.entry_date ?? null;
-  const dates = [outwardDate, returnDate].filter((d): d is string => d !== null).map(formatDate);
-  const route = routeLine([
-    v.outward?.from_place ?? out?.from_place, v.outward?.to_place ?? out?.to_place,
-    v.returnLeg?.from_place ?? ret?.from_place, v.returnLeg?.to_place ?? ret?.to_place,
-  ]);
+  const outwardRoute = routeLine([v.outward?.from_place ?? out?.from_place, v.outward?.to_place ?? out?.to_place]);
+  const returnRoute = routeLine([v.returnLeg?.from_place ?? ret?.from_place, v.returnLeg?.to_place ?? ret?.to_place]);
   const outwardBroker = v.outward?.party_name ?? out?.party_name ?? (v.returnLeg || ret ? null : h.broker);
   const returnBroker = v.returnLeg?.party_name ?? ret?.party_name ?? null;
   const hasReturn = v.returnLeg !== null || v.adaReturn.length > 0;
 
-  const header: (string | null)[][] = [
-    [t('fields.caseNo'), v.caseRow.case_no, t(`status.${v.summary.status}`)],
-    [t('fields.route'), route ?? '–', null],
-    [t('trip.outwardBroker'), outwardBroker ?? '–', formatPKR(st.outwardFreight)],
+  const tripRows: (string | null)[][] = [
+    [t('direction.outward'), outwardRoute ?? '—', outwardBroker ?? '—', outwardDate ? formatDate(outwardDate) : '—', formatPKR(st.outwardFreight)],
   ];
-  if (hasReturn || st.returnFreight) header.push([t('trip.returnBroker'), returnBroker ?? '–', formatPKR(st.returnFreight)]);
+  if (hasReturn || st.returnFreight) {
+    tripRows.push([t('direction.return'), returnRoute ?? '—', returnBroker ?? '—', returnDate ? formatDate(returnDate) : '—', formatPKR(st.returnFreight)]);
+  }
 
   // Only expenses actually saved; diesel and oil carry their slip details on a second line.
   const expenseRows = sheetExpenseRows(v, t('modules.bills')).filter((r) => r.amount !== null).map((r) => {
@@ -93,7 +90,11 @@ export function caseDocument(v: CaseView, t: Translate): PrintDocument {
 
   const totalFreight = st.outwardFreight + st.returnFreight;
   const sections: PrintSection[] = [
-    { type: 'grid', numeric: [2], rows: header },
+    { type: 'grid', compact: true, rows: [[t('fields.caseNo'), v.caseRow.case_no]] },
+    { type: 'table', title: t('form.trip'), numeric: [4], bold: [0], nowrap: [0, 3],
+      head: [t('trip.leg'), t('fields.route'), t('fields.broker'), t('fields.date'), t('fields.freight')],
+      rows: tripRows,
+    },
     { type: 'table', title: t('trip.expenses'), numeric: [1], details: true,
       head: [t('trip.expenseDescription'), t('fields.amount')],
       rows: expenseRows.length ? expenseRows : [[t('trip.noExpenses'), null]],
@@ -105,9 +106,13 @@ export function caseDocument(v: CaseView, t: Translate): PrintDocument {
       [t('trip.netProfit'), formatPKR(totalFreight - st.expenses)],
     ] },
   ];
-  const title = h.vehicle ? `${t('trip.sheet')}  |  ${t('report.vehicleLabel')} ${h.vehicle}` : t('trip.sheet');
-  const aside = dates.length ? `\u2066${[...new Set(dates)].join(' – ')}\u2069` : undefined;
-  return { title, aside, sections, fileName: `${t('trip.sheet')} - ${t('fields.caseNo')} ${v.caseRow.case_no}${h.vehicle ? ` - ${h.vehicle}` : ''}` };
+  const badge = h.vehicle ? `${t('report.vehicleLabel')} ${h.vehicle}` : undefined;
+  return {
+    title: 'Trip Report',
+    badge,
+    sections,
+    fileName: `${t('trip.sheet')} - ${t('fields.caseNo')} ${v.caseRow.case_no}${h.vehicle ? ` - ${h.vehicle}` : ''}`,
+  };
 }
 
 export function partyDocument(account: PartyAccount, t: Translate, subtitle?: string): PrintDocument {

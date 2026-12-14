@@ -1,14 +1,14 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
 import { sum } from '../../core/domain/calc';
 import { monthRange, parseISODate, today } from '../../core/domain/dates';
 import { referenceKey } from '../../core/domain/keys';
-import { formatPKR } from '../../core/domain/money';
+import { formatPKR, parseMoney } from '../../core/domain/money';
 import { listBills } from '../../core/repo/bills';
 import { listCycles } from '../../core/repo/cases';
 import { listInsurance } from '../../core/repo/insurance';
 import { reportToDocument } from '../../core/print/html';
-import { buildReport, type ReportKind, type ReportResult, type ReportTotal } from '../../core/repo/reports';
+import { buildReport, fixedCostKeys, type FixedCostKey, type ManualMonthlyCosts, type ReportKind, type ReportResult, type ReportTotal } from '../../core/repo/reports';
 import type { Db } from '../../core/db/core';
 import { useApp, useData } from '../../app/context';
 import { Segmented } from '../../components/shared/Segmented';
@@ -29,6 +29,17 @@ const filtersFor: Record<ReportKind, FilterKey[]> = {
 };
 
 const box = 'noir-input h-8 px-2.5 rounded-lg text-[13px] text-content placeholder:text-content-subtle focus:outline-none';
+const emptyManual = (): Record<FixedCostKey, string> => ({ salary: '', tyre: '', munshiyana: '', spare: '', trolley: '' });
+
+function loadManual(storageKey: string): Record<FixedCostKey, string> {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return emptyManual();
+    return { ...emptyManual(), ...JSON.parse(raw) };
+  } catch {
+    return emptyManual();
+  }
+}
 
 /** Every V# the app knows, for the suggestion list. */
 async function knownVehicles(db: Db): Promise<string[]> {
@@ -52,12 +63,43 @@ export default function Reports() {
   const vehicleKind = kind === 'vehicle';
   const range = vehicleKind ? (month ? monthRange(`${month}-01`) : { from: null, to: null }) : rangeFor(choice, custom);
   const applied = Object.fromEntries(filtersFor[kind].map((k) => [k, filters[k].trim()]).filter(([, v]) => v)) as Partial<Record<FilterKey, string>>;
-  const { data: report } = useData((db) => buildReport(db, kind, { range, ...applied }), [kind, range.from, range.to, JSON.stringify(applied)]);
+
+  const storageKey = `truckkhata:monthlyCosts:${month || 'all'}:${referenceKey(applied.vehicle) || 'all'}`;
+  const [manualText, setManualText] = useState<Record<FixedCostKey, string>>(() => loadManual(storageKey));
+  useEffect(() => { setManualText(loadManual(storageKey)); }, [storageKey]);
+
+  const setManualField = (key: FixedCostKey, value: string) => {
+    setManualText((prev) => {
+      const next = { ...prev, [key]: value };
+      try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+
+  const manualCosts = useMemo<ManualMonthlyCosts>(() => {
+    const out: ManualMonthlyCosts = {};
+    for (const k of fixedCostKeys) {
+      const txt = manualText[k].trim();
+      if (txt === '') {
+        out[k] = null;
+      } else {
+        const parsed = parseMoney(txt);
+        if (parsed !== null) out[k] = parsed;
+      }
+    }
+    return out;
+  }, [manualText]);
+
+  const { data: report } = useData(
+    (db) => buildReport(db, kind, { range, ...applied, ...(vehicleKind ? { manualCosts } : {}) }),
+    [kind, range.from, range.to, JSON.stringify(applied), vehicleKind ? JSON.stringify(manualCosts) : ''],
+  );
   // A stale report from the previous tab would show the wrong columns for a moment.
   const shown = report?.kind === kind ? report : undefined;
   const { data: vehicles } = useData(knownVehicles);
 
   const monthName = month ? parseISODate(`${month}-01`).toLocaleDateString(lang === 'ur' ? 'ur-PK' : 'en-GB', { month: 'long', year: 'numeric' }) : t('range.all');
+  const shortMonth = month ? parseISODate(`${month}-01`).toLocaleDateString(lang === 'ur' ? 'ur-PK' : 'en-GB', { month: 'short', year: 'numeric' }) : t('range.all');
   const title = t(`report.${kind}`);
   const period = vehicleKind
     ? `${monthName}  |  ${t('web.reports.vehicleBox')}: ${applied.vehicle ?? t('web.reports.allTrucks')}`
@@ -79,7 +121,7 @@ export default function Reports() {
   return (
     <Page title={t('modules.reports')} subtitle={title} fit
       actions={<>
-        <PrintButton build={() => reportToDocument(shown ?? { kind, columns: [], rows: [], totals: [] }, title, period, t)} />
+        <PrintButton build={() => reportToDocument(shown ?? { kind, columns: [], rows: [], totals: [] }, title, period, t, { vehicle: applied.vehicle, monthLabel: shortMonth })} />
         <Btn icon={<FileSpreadsheet size={16} />} disabled={!shown} onClick={() => shown && downloadCsv(shown, `${kind}-report`, t)}>{t('web.excel')}</Btn>
       </>}
       bar={<>
@@ -102,7 +144,7 @@ export default function Reports() {
             <ReportTable title={title} note={shown ? `${t('web.reports.records', { count: shown.rows.length })}  |  ${period}` : undefined}
               report={shown} highlight={applied.caseNo} empty={{ title: t('empty.report'), hint: t('empty.reportHint') }} />
           </div>
-          {vehicleKind && <div className="fit:col-span-4 xl:col-span-3 fit:min-h-0"><MonthlyCosts report={shown} /></div>}
+          {vehicleKind && <div className="fit:col-span-4 xl:col-span-3 fit:min-h-0"><MonthlyCosts report={shown} manualText={manualText} onChange={setManualField} /></div>}
         </div>
       </div>
     </Page>
@@ -145,13 +187,17 @@ function Figures({ report }: { report: ReportResult }) {
   );
 }
 
-/** The monthly sheet's bottom half: trips profit, each Bill Book cost taken off, then the bachat. */
-function MonthlyCosts({ report }: { report: ReportResult | undefined }) {
+/** The monthly sheet's bottom half: trips profit, manual monthly entries (plus any Bill Book extras), then the bachat. */
+function MonthlyCosts({ report, manualText, onChange }: {
+  report: ReportResult | undefined;
+  manualText: Record<FixedCostKey, string>;
+  onChange: (key: FixedCostKey, value: string) => void;
+}) {
   const { t } = useApp();
   const totals = report?.totals ?? [];
   const gross = totals.find((x) => x.label === 'report.grossProfit');
   const bachat = totals.find((x) => x.label === 'report.bachat');
-  const costs = totals.filter(isCost);
+  const extras = totals.filter((x) => x.label === '' && x.text);
   return (
     <section className="card flex flex-col fit:max-h-full">
       <div className="shrink-0 flex items-baseline justify-between gap-3 px-6 py-4 card-head">
@@ -160,12 +206,20 @@ function MonthlyCosts({ report }: { report: ReportResult | undefined }) {
       </div>
       <div className="flex-1 min-h-0 overflow-auto scroll-thin px-6 py-3">
         <SumLine label={t('report.grossProfit')} value={gross?.value ?? 0} />
-        {costs.length === 0
-          ? <p className="py-3 text-[13px] text-content-subtle">{t('web.reports.monthlyCostsNone')}</p>
-          : costs.map((c) => <SumLine key={c.label + (c.text ?? '')} label={c.text ?? t(c.label)} value={Math.abs(c.value)} sign="-" />)}
+        <div className="py-2 flex flex-col gap-2">
+          {fixedCostKeys.map((k) => (
+            <label key={k} className="flex items-center justify-between gap-3 text-[13px]">
+              <span className="text-content-muted">{t(`report.costs.${k}`)}</span>
+              <input type="text" inputMode="decimal" dir="ltr" placeholder="—" aria-label={t(`report.costs.${k}`)}
+                value={manualText[k]} onChange={(e) => onChange(k, e.target.value)}
+                className={`${box} w-28 text-end tabular-nums`} />
+            </label>
+          ))}
+        </div>
+        {extras.map((c) => <SumLine key={c.text} label={c.text!} value={Math.abs(c.value)} sign="-" />)}
         <SumLine label={t('report.bachat')} value={bachat?.value ?? 0} total tone={(bachat?.value ?? 0) < 0 ? 'bad' : undefined} />
       </div>
-      <p className="shrink-0 px-6 py-3.5 border-t border-line text-[12px] leading-relaxed text-content-subtle">{t('report.vehicleHint')}</p>
+      <p className="shrink-0 px-6 py-3.5 border-t border-line text-[12px] leading-relaxed text-content-subtle">{t('report.manualHint')}</p>
     </section>
   );
 }

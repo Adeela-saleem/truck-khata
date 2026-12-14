@@ -12,14 +12,17 @@ import { listParties, partyAccount } from './parties';
 
 export type ReportKind = 'vehicle' | 'cycles' | 'confirmed' | 'provisional' | 'ada' | 'party' | 'bills' | 'insurance';
 
-export type ReportFilter = { range: DateRange; caseNo?: string; vehicle?: string; party?: string; route?: string; direction?: Direction };
+export const fixedCostKeys = ['salary', 'tyre', 'munshiyana', 'spare', 'trolley'] as const;
+export type FixedCostKey = (typeof fixedCostKeys)[number];
+export type ManualMonthlyCosts = Partial<Record<FixedCostKey, number | null>>;
+export type ReportFilter = { range: DateRange; caseNo?: string; vehicle?: string; party?: string; route?: string; direction?: Direction; manualCosts?: ManualMonthlyCosts };
 
 export type ColumnType = 'text' | 'money' | 'date' | 'status';
 export type ReportColumn = { key: string; label: string; type: ColumnType };
 export type ReportRow = Record<string, string | number | null>;
 /** `label` is a translation key; `text` is used as-is instead, for names typed by the user. */
 /** `cost` marks a monthly cost taken off after the trips (the bottom block of the monthly sheet). */
-export type ReportTotal = { label: string; text?: string; value: number; tone?: 'good' | 'bad' | 'muted'; cost?: boolean };
+export type ReportTotal = { label: string; text?: string; value: number; tone?: 'good' | 'bad' | 'muted'; cost?: boolean; empty?: boolean };
 /** `foot` is a totals row under the table, keyed like the rows. */
 export type ReportResult = { kind: ReportKind; columns: ReportColumn[]; rows: ReportRow[]; totals: ReportTotal[]; foot?: ReportRow };
 
@@ -150,13 +153,22 @@ async function vehicleReport(db: Db, filter: ReportFilter): Promise<ReportResult
       others.set(found, (others.get(found) ?? 0) + l.amount);
     }
   }
+  const manual = filter.manualCosts ?? {};
+  const resolvedFixed = fixedCosts.map((c) => {
+    const hasManual = Object.prototype.hasOwnProperty.call(manual, c.key);
+    const mVal = manual[c.key];
+    const billVal = fixed.get(c.key) ?? 0;
+    const value = hasManual ? (mVal ?? 0) : billVal;
+    const empty = hasManual && mVal === null;
+    return { key: c.key, value, empty };
+  });
   const tripProfit = sum(sheet.rows.map((r) => Number(r.profit)));
-  const costTotal = sum([...fixed.values(), ...others.values()]);
+  const costTotal = sum([...resolvedFixed.map((x) => x.value), ...others.values()]);
   return {
     ...sheet,
     totals: [
       ...sheet.totals,
-      ...[...fixed.entries()].map(([key, value]): ReportTotal => ({ label: `report.costs.${key}`, value: -value, tone: 'bad', cost: true })),
+      ...resolvedFixed.map(({ key, value, empty }): ReportTotal => ({ label: `report.costs.${key}`, value: -value, tone: 'bad', cost: true, empty })),
       ...[...others.entries()].map(([text, value]): ReportTotal => ({ label: '', text, value: -value, tone: 'bad', cost: true })),
       { label: 'report.bachat', value: tripProfit - costTotal, tone: tripProfit - costTotal < 0 ? 'bad' : 'good' },
     ],

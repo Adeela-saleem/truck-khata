@@ -3,7 +3,7 @@ import { formatPKR } from '../domain/money';
 import type { Translate } from '../i18n';
 import type { AdaView, Receipt } from '../repo/ada';
 import type { BillView } from '../repo/bills';
-import { ratePerUnit, sheetHeader, sheetTotals, type CaseView, type SheetHeader } from '../repo/cases';
+import { ratePerUnit, sheetHeader, sheetTotals, type CaseView } from '../repo/cases';
 import type { InsuranceView } from '../repo/insurance';
 import type { PartyAccount, PartyTotals } from '../repo/parties';
 import type { PrintDocument, PrintSection } from './html';
@@ -35,38 +35,82 @@ export function adaDocument(a: AdaView, receipts: Receipt[], t: Translate): Prin
   return { title: t('modules.ada'), subtitle: `${t('fields.caseNo')}: ${a.case_no}  |  ${t(`direction.${a.direction}`)}`, sections };
 }
 
-/** Laid out like the company's paper trip sheet: header, expense rows, then total, freight and profit. */
+/** Places joined in travel order, a place repeated back to back shown once. */
+function routeLine(places: (string | null | undefined)[]): string | null {
+  const out: string[] = [];
+  for (const p of places) {
+    const name = p?.trim();
+    if (name && name.toLowerCase() !== out[out.length - 1]?.toLowerCase()) out.push(name);
+  }
+  return out.length ? out.join(' → ') : null;
+}
+
+/** Trip sheet: V# badge, compact Case # box, Trip Details table, Expenses table with slip details, and Totals box. */
 export function caseDocument(v: CaseView, t: Translate): PrintDocument {
   const h = sheetHeader(v);
-  const load = (l: SheetHeader['market']) => (l ? [l.weight, formatPKR(l.freight)].filter(Boolean).join('   ') : t('trip.notAddedShort'));
-  const profitLabel = `${t('fields.profit')} (${t(v.summary.confirmed ? 'trip.confirmed' : 'trip.provisional')})`;
+  const out = v.adaOutward[0];
+  const ret = v.adaReturn[0];
+  const st = sheetTotals(v);
+  const outwardDate = v.outward?.trip_date ?? out?.entry_date ?? null;
+  const returnDate = v.returnLeg?.trip_date ?? ret?.entry_date ?? null;
+  const outwardRoute = routeLine([v.outward?.from_place ?? out?.from_place, v.outward?.to_place ?? out?.to_place]);
+  const returnRoute = routeLine([v.returnLeg?.from_place ?? ret?.from_place, v.returnLeg?.to_place ?? ret?.to_place]);
+  const outwardBroker = v.outward?.party_name ?? out?.party_name ?? (v.returnLeg || ret ? null : h.broker);
+  const returnBroker = v.returnLeg?.party_name ?? ret?.party_name ?? null;
+  const hasReturn = v.returnLeg !== null || v.adaReturn.length > 0;
+
+  const tripRows: (string | null)[][] = [
+    [t('direction.outward'), outwardRoute ?? '—', outwardBroker ?? '—', outwardDate ? formatDate(outwardDate) : '—', formatPKR(st.outwardFreight)],
+  ];
+  if (hasReturn || st.returnFreight) {
+    tripRows.push([t('direction.return'), returnRoute ?? '—', returnBroker ?? '—', returnDate ? formatDate(returnDate) : '—', formatPKR(st.returnFreight)]);
+  }
+
   const counted = v.bills.filter((b) => b.count_in_profit);
+  const isFuelOrOil = (category: string) => /diesel|oil|ڈیزل|آئل/i.test(category);
+  const expenseRows: (string | null)[][] = [
+    ...v.expenses.map((e) => {
+      let label = e.category;
+      if (isFuelOrOil(e.category)) {
+        const rate = ratePerUnit(e.amount, e.quantity);
+        const details = [
+          e.vendor && `${t('fields.station')}: ${e.vendor}`,
+          e.slip_no && `${t('fields.slipNo')}: ${e.slip_no}`,
+          e.quantity && `${t('fields.litres')}: ${e.quantity}`,
+          rate !== null && `${t('fields.rate')}: ${formatPKR(rate)}`,
+        ].filter(Boolean).join('  ·  ');
+        if (details) label = `${e.category}\n${details}`;
+      }
+      return [label, formatPKR(e.amount)];
+    }),
+    ...counted.map((b) => [`${t('modules.bills')}${b.vendor ? `: ${b.vendor}` : ''}`, formatPKR(b.total)]),
+  ];
+
+  const totalFreight = st.outwardFreight + st.returnFreight;
   const sections: PrintSection[] = [
-    { type: 'pairs', pairs: [
-      [t('fields.caseNo'), v.caseRow.case_no], [t('fields.vehicle'), h.vehicle], [t('fields.from'), h.from], [t('fields.to'), h.to],
-      [t('fields.broker'), h.broker], [t('trip.market'), load(h.market)], [t('trip.returnLoad'), load(h.returnLoad)],
-      [t('fields.driver'), h.driver], [t('fields.advance'), h.advance === null ? null : formatPKR(h.advance)], [t('fields.status'), t(`status.${v.summary.status}`)],
+    { type: 'grid', compact: true, rows: [[t('fields.caseNo'), v.caseRow.case_no]] },
+    { type: 'table', title: t('form.trip'), numeric: [4], bold: [0], nowrap: [0, 3],
+      head: [t('trip.leg'), t('fields.route'), t('fields.broker'), t('fields.date'), t('fields.freight')],
+      rows: tripRows,
+    },
+    { type: 'table', title: t('trip.expenses'), numeric: [1], details: true,
+      head: [t('trip.expenseDescription'), t('fields.amount')],
+      rows: expenseRows.length ? expenseRows : [[t('trip.noExpenses'), null]],
+      foot: [t('fields.totalExpenses'), formatPKR(st.expenses)],
+    },
+    { type: 'totals', totals: [
+      [t('fields.totalFreight'), formatPKR(totalFreight)],
+      [t('fields.totalExpenses'), formatPKR(st.expenses)],
+      [t('trip.netProfit'), formatPKR(totalFreight - st.expenses)],
     ] },
   ];
-  if (v.expenses.length || counted.length) sections.push({
-    type: 'table', title: t('trip.expenses'), numeric: [3, 4, 5],
-    head: [t('fields.category'), t('fields.station'), t('fields.slipNo'), t('fields.litres'), t('fields.amount'), t('fields.rate')],
-    rows: [
-      ...v.expenses.map((e) => {
-        const rate = ratePerUnit(e.amount, e.quantity);
-        return [e.category, e.vendor, e.slip_no, e.quantity, formatPKR(e.amount), rate === null ? null : formatPKR(rate)];
-      }),
-      ...counted.map((b) => [t('modules.bills'), b.vendor, null, null, formatPKR(b.total), null]),
-    ],
-  });
-  const st = sheetTotals(v);
-  const totals: [string, string][] = [
-    [t('trip.outwardFreight'), formatPKR(st.outwardFreight)], [t('trip.returnFreight'), formatPKR(st.returnFreight)],
-    [t('trip.cycleFreight'), formatPKR(st.freight)], [t('fields.total'), `- ${formatPKR(st.expenses)}`], [profitLabel, formatPKR(st.profit)],
-  ];
-  if (v.ada.length) totals.push([t('trip.received'), formatPKR(st.received)], [t('trip.balance'), formatPKR(st.balance)]);
-  sections.push({ type: 'totals', title: t('trip.summary'), totals });
-  return { title: t('trip.sheet'), subtitle: `${t('fields.caseNo')}: ${v.caseRow.case_no}`, sections };
+  const badge = h.vehicle ? `${t('report.vehicleLabel')} ${h.vehicle}` : undefined;
+  return {
+    title: 'Trip Report',
+    badge,
+    sections,
+    fileName: `${t('trip.sheet')} - ${t('fields.caseNo')} ${v.caseRow.case_no}${h.vehicle ? ` - ${h.vehicle}` : ''}`,
+  };
 }
 
 export function partyDocument(account: PartyAccount, t: Translate, subtitle?: string): PrintDocument {
