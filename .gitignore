@@ -44,3 +44,6 @@ docs-private/
 AGENTS.md
 apps/mobile/LICENSE
 ~$*
+
+# Backend runtime data
+apps/api/data/

@@ -1,11 +1,11 @@
 import { AppError, newId } from '../core/db/core';
+import { apiJson, clearToken, getToken, isRemoteEnabled, setToken } from './api';
 import { idbGet, idbSet } from './idb';
 
 /**
- * Local accounts for a browser-only app. Passwords are never stored: only a PBKDF2 hash
- * with a random salt. This keeps a shared computer's casual users out of the khata; it is
- * not a substitute for server security, since anyone with full access to the browser's
- * storage could still read the data itself.
+ * Accounts for Truck Khata.
+ * When VITE_API_URL (or VITE_USE_PROXY=true) is configured, auth runs against the backend API
+ * with PBKDF2 + HMAC bearer tokens. Otherwise it falls back to local browser IndexedDB auth.
  */
 export type Account = { id: string; name: string; email: string; phone: string | null; salt: string; hash: string; createdAt: string };
 export type PublicAccount = Omit<Account, 'salt' | 'hash'>;
@@ -28,6 +28,10 @@ const accounts = async () => (await idbGet<Account[]>('auth', USERS)) ?? [];
 const normalEmail = (email: string) => email.trim().toLowerCase();
 
 export async function hasAccounts() {
+  if (isRemoteEnabled()) {
+    const res = await apiJson<{ hasAccounts: boolean }>('/api/auth/has-accounts');
+    return res.hasAccounts;
+  }
   return (await accounts()).length > 0;
 }
 
@@ -36,6 +40,14 @@ function checkPassword(password: string) {
 }
 
 export async function signUp(input: { name: string; email: string; phone?: string; password: string }): Promise<PublicAccount> {
+  if (isRemoteEnabled()) {
+    const res = await apiJson<{ account: PublicAccount; token: string }>('/api/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    setToken(res.token, true);
+    return res.account;
+  }
   const email = normalEmail(input.email);
   if (!input.name.trim()) throw new AppError('errors.nameRequired');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AppError('web.auth.errors.badEmail');
@@ -52,6 +64,14 @@ export async function signUp(input: { name: string; email: string; phone?: strin
 }
 
 export async function signIn(email: string, password: string): Promise<PublicAccount> {
+  if (isRemoteEnabled()) {
+    const res = await apiJson<{ account: PublicAccount; token: string }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+    setToken(res.token, true);
+    return res.account;
+  }
   const found = (await accounts()).find((a) => a.email === normalEmail(email));
   // Same message for an unknown email and a wrong password, so neither is revealed.
   if (!found || (await hashPassword(password, fromB64(found.salt))) !== found.hash) throw new AppError('web.auth.errors.wrongLogin');
@@ -59,6 +79,13 @@ export async function signIn(email: string, password: string): Promise<PublicAcc
 }
 
 export async function updateAccount(id: string, changes: { name: string; email: string; phone: string }): Promise<PublicAccount> {
+  if (isRemoteEnabled()) {
+    const res = await apiJson<{ account: PublicAccount }>('/api/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify(changes),
+    });
+    return res.account;
+  }
   const email = normalEmail(changes.email);
   if (!changes.name.trim()) throw new AppError('errors.nameRequired');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AppError('web.auth.errors.badEmail');
@@ -70,6 +97,13 @@ export async function updateAccount(id: string, changes: { name: string; email: 
 }
 
 export async function changePassword(id: string, current: string, next: string) {
+  if (isRemoteEnabled()) {
+    await apiJson('/api/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({ current, next }),
+    });
+    return;
+  }
   const list = await accounts();
   const me = list.find((a) => a.id === id);
   if (!me || (await hashPassword(current, fromB64(me.salt))) !== me.hash) throw new AppError('web.auth.errors.wrongPassword');
@@ -84,14 +118,30 @@ export function saveSession(id: string, remember: boolean) {
   try {
     (remember ? localStorage : sessionStorage).setItem(SESSION, id);
     (remember ? sessionStorage : localStorage).removeItem(SESSION);
+    const token = getToken();
+    if (token) setToken(token, remember);
   } catch { /* storage blocked: stays signed in for this page only */ }
 }
 
 export function clearSession() {
-  try { localStorage.removeItem(SESSION); sessionStorage.removeItem(SESSION); } catch { /* ignore */ }
+  try {
+    localStorage.removeItem(SESSION);
+    sessionStorage.removeItem(SESSION);
+  } catch { /* ignore */ }
+  clearToken();
 }
 
 export async function currentAccount(): Promise<PublicAccount | null> {
+  if (isRemoteEnabled()) {
+    if (!getToken()) return null;
+    try {
+      const res = await apiJson<{ account: PublicAccount }>('/api/auth/me');
+      return res.account;
+    } catch {
+      clearSession();
+      return null;
+    }
+  }
   let id: string | null = null;
   try { id = localStorage.getItem(SESSION) ?? sessionStorage.getItem(SESSION); } catch { /* ignore */ }
   if (!id) return null;

@@ -120,12 +120,7 @@ export default function CaseSheet() {
                           return (
                             <tr key={e.id} tabIndex={0} onClick={() => setExpense(e)} onKeyDown={(k) => { if (k.key === 'Enter') setExpense(e); }}
                               className="noir-row h-[52px] border-b border-line cursor-pointer">
-                              <td className={cn(td, 'font-medium')}>
-                                <span className="inline-flex items-baseline gap-2">
-                                  <span>{e.category}</span>
-                                  <span className="text-[12px] font-normal text-content-subtle tabular-nums">{formatDate(e.expense_date)}</span>
-                                </span>
-                              </td>
+                              <td className={cn(td, 'font-medium')}>{e.category}</td>
                               <td className={cn(td, 'text-content-muted')}><span className="block max-w-[200px] truncate">{e.vendor ?? '–'}</span></td>
                               <td className={cn(td, 'font-mono text-[13px] text-content-muted')} dir="ltr">{e.slip_no ?? '–'}</td>
                               <td className={cn(td, 'text-end tabular-nums text-content-muted')}>{e.quantity ?? '–'}</td>

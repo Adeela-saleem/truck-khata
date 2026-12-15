@@ -2,11 +2,13 @@ import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { Db, type Param, type RawDb } from '../core/db/core';
 import { migrate } from '../core/db/schema';
+import { apiGetBytes, apiPutBytes, getToken, isRemoteEnabled } from './api';
 import { idbGet, idbSet } from './idb';
 
 /**
- * The whole database lives in the browser: sql.js runs SQLite in memory and the file is
- * saved to IndexedDB shortly after every change. Other open tabs reload when one saves.
+ * sql.js runs SQLite in memory and persists to IndexedDB on a short debounce.
+ * When VITE_API_URL (or VITE_USE_PROXY=true) is configured and a user is signed in,
+ * the database binary is also synced to/from the backend (/api/db).
  */
 const KEY = 'truckkhata.db';
 const SAVE_DELAY = 300;
@@ -31,7 +33,7 @@ function schedule() {
 }
 
 /** Never export in the middle of a transaction: export closes and reopens the database. */
-export function save(): Promise<void> {
+export function save(keepalive = false): Promise<void> {
   if (!dirty) return saving;
   if (inTx) {
     schedule();
@@ -40,9 +42,16 @@ export function save(): Promise<void> {
   dirty = false;
   const bytes = sqlite.export();
   pragmas();
-  saving = saving.then(() => idbSet('db', KEY, bytes)).then(() => {
-    channel?.postMessage({ type: 'saved', from: tabId });
-  });
+  saving = saving
+    .then(async () => {
+      await idbSet('db', KEY, bytes);
+      if (isRemoteEnabled() && getToken()) {
+        await apiPutBytes('/api/db', bytes, keepalive).catch(() => {});
+      }
+    })
+    .then(() => {
+      channel?.postMessage({ type: 'saved', from: tabId });
+    });
   return saving;
 }
 
@@ -72,10 +81,37 @@ const raw: RawDb = {
 };
 
 async function load() {
-  const bytes = await idbGet<Uint8Array>('db', KEY);
+  let bytes: Uint8Array | undefined;
+  if (isRemoteEnabled() && getToken()) {
+    try {
+      const remote = await apiGetBytes('/api/db');
+      if (remote) {
+        bytes = remote;
+        await idbSet('db', KEY, remote);
+      } else {
+        bytes = undefined;
+      }
+    } catch {
+      bytes = await idbGet<Uint8Array>('db', KEY);
+    }
+  } else {
+    bytes = await idbGet<Uint8Array>('db', KEY);
+  }
   sqlite?.close();
   sqlite = bytes ? new SQL.Database(bytes) : new SQL.Database();
   pragmas();
+}
+
+export async function reloadDb(): Promise<void> {
+  if (!SQL) return;
+  clearTimeout(timer);
+  dirty = false;
+  await saving;
+  await load();
+  const db = new Db(raw);
+  await migrate(db);
+  await save();
+  listeners.forEach((fn) => fn());
 }
 
 export async function openDb(): Promise<Db> {
@@ -90,12 +126,12 @@ export async function openDb(): Promise<Db> {
     listeners.forEach((fn) => fn());
   });
   // Save before the tab goes away, so the last change is never lost.
-  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void save(); });
-  addEventListener('pagehide', () => void save());
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void save(true); });
+  addEventListener('pagehide', () => void save(true));
   return db;
 }
 
-/** Called when another tab saved, so screens can reload what they show. */
+/** Called when another tab saved or auth state changed, so screens can reload what they show. */
 export function onExternalChange(fn: () => void) {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
