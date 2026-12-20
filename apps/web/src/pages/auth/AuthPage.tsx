@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { AppError } from '../../core/db/core';
 import { useAuth } from '../../app/auth';
@@ -31,6 +31,9 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   const { t, lang, setLang } = useApp();
   const { signIn, signUp } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const signedUpNotice = mode === 'signin' && Boolean((location.state as { signedUp?: boolean } | null)?.signedUp);
+  const [errorKey, setErrorKey] = useState('');
   const [f, setF] = useState({ name: '', email: '', phone: '', password: '', confirm: '' });
   const [remember, setRemember] = useState(true);
   const [show, setShow] = useState(false);
@@ -52,14 +55,17 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
     setError('');
     setBusy(true);
     try {
+      setErrorKey('');
       if (mode === 'signup') {
         if (f.password !== f.confirm) throw new AppError('web.auth.errors.mismatch');
         await signUp({ name: f.name, email: f.email, phone: f.phone, password: f.password });
-      } else {
-        await signIn(f.email, f.password, remember);
+        navigate('/login', { replace: true, state: { signedUp: true } });
+        return;
       }
+      await signIn(f.email, f.password, remember);
       navigate('/', { replace: true });
     } catch (err) {
+      setErrorKey(err instanceof AppError ? err.key : '');
       setError(err instanceof AppError ? t(err.key) : t('errors.unknown'));
     } finally {
       setBusy(false);
@@ -95,7 +101,15 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
             <p className="mt-1 text-[14px] text-content-muted">{t(signup ? 'web.auth.signUpSub' : 'web.auth.signInSub')}</p>
           </div>
           {signup && firstRun && <p className="rounded-xl bg-brand-soft px-4 py-3 text-[13px] text-content">{t('web.auth.firstSetup')}</p>}
-          {error && <p role="alert" className="rounded-xl bg-bad/10 text-bad px-4 py-3 text-[13px] font-medium">{error}</p>}
+          {signedUpNotice && !error && <p role="status" className="rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 px-4 py-3 text-[13px] font-medium">Account created successfully. Please sign in to continue.</p>}
+          {error && (
+            <p role="alert" className="rounded-xl bg-bad/10 text-bad px-4 py-3 text-[13px] font-medium">
+              {error}
+              {errorKey === 'web.auth.errors.emailTaken' && (
+                <> <Link to="/login" className="underline font-semibold">Sign in instead</Link></>
+              )}
+            </p>
+          )}
           {signup && <Input label={t('web.auth.name')} value={f.name} onChange={set('name')} autoComplete="name" autoFocus />}
           <Input label={t('web.auth.email')} type="email" dir="ltr" value={f.email} onChange={set('email')} autoComplete="email" autoFocus={!signup} />
           {signup && <Input label={t('web.auth.phone')} type="tel" dir="ltr" value={f.phone} onChange={set('phone')} autoComplete="tel" />}

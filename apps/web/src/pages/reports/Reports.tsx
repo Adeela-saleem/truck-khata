@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { FileSpreadsheet, Plus, Trash2 } from 'lucide-react';
+import { FileSpreadsheet, Plus, Save, Trash2 } from 'lucide-react';
 import { sum } from '../../core/domain/calc';
 import { monthRange, parseISODate, today } from '../../core/domain/dates';
 import { referenceKey } from '../../core/domain/keys';
@@ -10,7 +10,9 @@ import { listInsurance } from '../../core/repo/insurance';
 import { reportToDocument } from '../../core/print/html';
 import { buildReport, fixedCostKeys, type CustomMonthlyCost, type FixedCostKey, type ReportKind, type ReportResult, type ReportTotal } from '../../core/repo/reports';
 import type { Db } from '../../core/db/core';
+import { useAuth } from '../../app/auth';
 import { useApp, useData } from '../../app/context';
+import { useDialog } from '../../app/dialog';
 import { Segmented } from '../../components/shared/Segmented';
 import { Btn, Money, SumLine } from '../../ui/bits';
 import { downloadCsv, periodText } from '../../ui/exports';
@@ -76,6 +78,8 @@ async function knownVehicles(db: Db): Promise<string[]> {
 
 export default function Reports() {
   const { t, lang } = useApp();
+  const { user } = useAuth();
+  const { toast } = useDialog();
   const listId = useId();
   const [kind, setKind] = useState<ReportKind>('vehicle');
   const [month, setMonth] = useState(today().slice(0, 7));
@@ -86,7 +90,7 @@ export default function Reports() {
   const range = vehicleKind ? (month ? monthRange(`${month}-01`) : { from: null, to: null }) : rangeFor(choice, custom);
   const applied = Object.fromEntries(filtersFor[kind].map((k) => [k, filters[k].trim()]).filter(([, v]) => v)) as Partial<Record<FilterKey, string>>;
 
-  const storageKey = `truckkhata:monthlyCosts:${month || 'all'}:${referenceKey(applied.vehicle) || 'all'}`;
+  const storageKey = `truckkhata:monthlyCosts:${user?.id ?? 'local'}:${month || 'all'}:${referenceKey(applied.vehicle) || 'all'}`;
   const [costRows, setCostRows] = useState<EditableCostRow[]>(() => loadCostRows(storageKey, t));
   useEffect(() => { setCostRows(loadCostRows(storageKey, t)); }, [storageKey]);
 
@@ -175,9 +179,11 @@ export default function Reports() {
               <MonthlyCosts
                 report={shown}
                 rows={costRows}
+                scopeLabel={`${applied.vehicle ? `V# ${applied.vehicle}` : t('web.reports.allTrucks')} · ${shortMonth}`}
                 onChange={updateCostRow}
                 onAdd={addCostRow}
                 onRemove={removeCostRow}
+                onSave={() => { persistRows(costRows); toast.success(t('web.saved')); }}
               />
             </div>
           )}
@@ -224,12 +230,14 @@ function Figures({ report }: { report: ReportResult }) {
 }
 
 /** The monthly sheet's bottom half: trips profit, fully editable monthly cost rows (plus Bill Book extras), then the bachat. */
-function MonthlyCosts({ report, rows, onChange, onAdd, onRemove }: {
+function MonthlyCosts({ report, rows, scopeLabel, onChange, onAdd, onRemove, onSave }: {
   report: ReportResult | undefined;
   rows: EditableCostRow[];
+  scopeLabel: string;
   onChange: (id: string, patch: Partial<Pick<EditableCostRow, 'label' | 'amount'>>) => void;
   onAdd: () => void;
   onRemove: (id: string) => void;
+  onSave: () => void;
 }) {
   const { t } = useApp();
   const totals = report?.totals ?? [];
@@ -241,7 +249,7 @@ function MonthlyCosts({ report, rows, onChange, onAdd, onRemove }: {
     <section className="card flex flex-col fit:max-h-full">
       <div className="shrink-0 flex items-baseline justify-between gap-3 px-6 py-4 card-head">
         <h2 className="card-title font-display text-[16px] text-content">{t('web.reports.monthlyCosts')}</h2>
-        <span className="text-[13px] text-content-subtle">{t('web.reports.monthlyCostsNote')}</span>
+        <span className="text-[12px] font-medium text-content-muted truncate">{scopeLabel}</span>
       </div>
       <div className="flex-1 min-h-0 overflow-auto scroll-thin px-6 py-3">
         <SumLine label={t('report.grossProfit')} value={gross?.value ?? 0} />
@@ -260,10 +268,16 @@ function MonthlyCosts({ report, rows, onChange, onAdd, onRemove }: {
               </button>
             </div>
           ))}
-          <button type="button" onClick={onAdd}
-            className="mt-1 h-8 px-3 rounded-lg border border-dashed border-line-strong text-[12px] font-medium text-content-muted hover:text-content hover:bg-surface-2 inline-flex items-center justify-center gap-1.5 transition-colors">
-            <Plus size={14} /> Add cost
-          </button>
+          <div className="mt-1 flex items-center gap-2">
+            <button type="button" onClick={onAdd}
+              className="flex-1 h-8 px-3 rounded-lg border border-dashed border-line-strong text-[12px] font-medium text-content-muted hover:text-content hover:bg-surface-2 inline-flex items-center justify-center gap-1.5 transition-colors">
+              <Plus size={14} /> Add cost
+            </button>
+            <button type="button" onClick={onSave}
+              className="noir-cta h-8 px-3.5 rounded-lg text-[12px] font-medium inline-flex items-center justify-center gap-1.5 shrink-0">
+              <Save size={13} /> Save
+            </button>
+          </div>
         </div>
         {extras.map((c) => <SumLine key={c.text} label={c.text!} value={Math.abs(c.value)} sign="-" />)}
         <SumLine label={t('report.bachat')} value={bachat?.value ?? 0} total tone={(bachat?.value ?? 0) < 0 ? 'bad' : undefined} />

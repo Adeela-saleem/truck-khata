@@ -188,7 +188,7 @@ export function reportToDocument(report: ReportResult, title: string, subtitle: 
       tripExp: 'report.shortTripExp',
       profit: 'report.shortProfit',
     };
-    const cols = report.columns.filter((c) => c.key !== 'caseNo');
+    const cols = report.columns;
     const numeric = cols.flatMap((c, i) => (c.type === 'money' || c.key === 'litres' ? [i] : []));
     const bold = cols.flatMap((c, i) => (c.key === 'profit' ? [i] : []));
     const nowrap = cols.flatMap((c, i) => (c.type === 'date' || c.key === 'vehicle' || c.key === 'profit' ? [i] : []));

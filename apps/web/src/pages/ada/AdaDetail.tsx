@@ -61,6 +61,7 @@ export default function AdaDetail() {
                 { label: t('fields.market'), value: a.market },
                 { label: t('fields.emptyMt'), value: a.empty_mt },
                 { label: t('fields.dihari'), value: a.dihari },
+                { label: t('fields.notes'), value: a.notes },
               ]} />
             </SectionCard>
 

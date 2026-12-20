@@ -11,6 +11,7 @@ export type AdaInput = {
   mtAmount: number; mtMode: AdjustMode; dihariDays: number | null; dihariRate: number | null; dihariMode: AdjustMode;
   /** On create it becomes the first receipt. On edit it replaces the single receipt, if there is at most one. */
   received?: number;
+  notes?: string;
 };
 
 export type AdaView = {
@@ -20,7 +21,7 @@ export type AdaView = {
   freight_rate: number; commission_type: CommissionType; commission_value: number;
   mt_amount: number; mt_mode: AdjustMode; dihari_days: number | null; dihari_rate: number | null; dihari_mode: AdjustMode;
   /** Free-text notes from before M.T. and Dihari became amounts. */
-  empty_mt: string | null; dihari: string | null;
+  empty_mt: string | null; dihari: string | null; notes: string | null;
   received: number; receipt_count: number;
   /** commission, net (after commission), dihari_total, due (net with M.T. and Dihari) and balance are calculated. */
   commission: number; net: number; dihari_total: number; due: number; balance: number; deleted_at: string | null;
@@ -65,7 +66,7 @@ export async function listAda(db: Db, filter: AdaFilter = {}): Promise<AdaView[]
     if (!term) return true;
     return (
       (key !== '' && (referenceKey(r.case_no).includes(key) || referenceKey(r.vehicle).includes(key))) ||
-      [r.party_name, r.market, r.from_place, r.to_place].some((v) => (v ?? '').toLowerCase().includes(term))
+      [r.party_name, r.market, r.from_place, r.to_place, r.notes].some((v) => (v ?? '').toLowerCase().includes(term))
     );
   });
 }
@@ -142,6 +143,7 @@ function toRow(input: AdaInput, caseId: string, partyId: string | null) {
     dihari_days: input.dihariDays,
     dihari_rate: input.dihariRate,
     dihari_mode: input.dihariMode,
+    notes: input.notes?.trim() || null,
   };
 }
 

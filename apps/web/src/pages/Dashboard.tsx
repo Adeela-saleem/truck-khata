@@ -10,7 +10,6 @@ import { Segmented } from '../components/shared/Segmented';
 import { Skeleton } from '../components/shared/Skeleton';
 import { CaseChip, Note, StatusBadge } from '../ui/bits';
 import { Page } from '../ui/Page';
-import { SampleButton } from '../ui/sample';
 import { loadDashboard, type DashboardData, type ExpenseGroup, type Period } from './dashboard/data';
 
 /** Each expense type keeps one colour everywhere on the dashboard. */
@@ -97,12 +96,13 @@ export default function Dashboard() {
       <div className="flex flex-col gap-5">
         {data?.empty && (
           <section className="card relative overflow-hidden px-7 sm:px-9 py-8 flex flex-wrap items-center justify-between gap-6">
-            <div className="max-w-xl">
+            <div className="max-w-2xl">
               <h2 className="font-display text-[24px] tracking-[-0.02em] text-content">{t('web.sample.welcomeTitle')}</h2>
-              <p className="mt-2 text-[14px] text-content-muted leading-relaxed">{t('web.sample.welcomeText')}</p>
+              <p className="mt-2 text-[14px] text-content-muted leading-relaxed">
+                Start fresh with your own records: 1) Add an Ada entry with Case #, 2) Log trip legs &amp; expenses, 3) View &amp; print Trip or Monthly Reports.
+              </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <SampleButton />
               <Link to="/ada/new" className="noir-cta h-10 px-4 rounded-[10px] inline-flex items-center gap-2 text-[14px] font-medium">
                 <BookOpenText size={16} />{t('web.sample.addFirst')}
               </Link>

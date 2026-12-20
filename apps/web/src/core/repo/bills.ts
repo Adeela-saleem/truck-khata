@@ -62,7 +62,6 @@ export type BillInput = {
 };
 
 export async function saveBill(db: Db, input: BillInput, id?: string): Promise<string> {
-  if (!nameKey(input.vendor)) throw new AppError('errors.vendorRequired');
   const lines = input.lines.filter((l) => l.description.trim() || l.amount);
   if (lines.length === 0) throw new AppError('errors.lineRequired');
   if (lines.some((l) => !l.description.trim())) throw new AppError('errors.lineDescription');

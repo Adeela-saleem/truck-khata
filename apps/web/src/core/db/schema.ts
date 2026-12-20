@@ -88,6 +88,9 @@ const migrations: string[] = [
   ALTER TABLE expenses ADD COLUMN slip_no TEXT;
   ALTER TABLE expenses ADD COLUMN quantity TEXT;
   `,
+  `
+  ALTER TABLE ada_entries ADD COLUMN notes TEXT;
+  `,
 ];
 
 export async function migrate(db: Db): Promise<void> {

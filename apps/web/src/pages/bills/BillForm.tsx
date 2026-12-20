@@ -76,7 +76,7 @@ export default function BillForm() {
         <div className="xl:col-span-8 flex flex-col gap-5 min-w-0">
           <FormSection title={t('web.bills.details')}>
             <DateField required label={t('fields.date')} value={f.date} onChange={(d) => d && set('date')(d)} />
-            <SuggestField required label={t('fields.vendor')} value={f.vendor} onChange={set('vendor')} suggestions={vendors ?? []} />
+            <SuggestField label={t('fields.vendor')} value={f.vendor} onChange={set('vendor')} suggestions={vendors ?? []} />
             <Field caps label={t('fields.vehicle')} value={f.vehicle} onChange={set('vehicle')} />
             <Field caps label={t('fields.caseOptional')} value={f.caseNo} onChange={set('caseNo')} />
             <div className="sm:col-span-2 flex items-start justify-between gap-4 rounded-xl border border-line bg-surface-2/60 px-4 py-3">

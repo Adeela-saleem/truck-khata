@@ -46,12 +46,12 @@ export default function AdaList() {
   const report = () => listReport('ada', [
     col('caseNo', 'fields.caseNo'), col('direction', 'fields.direction', 'status'), col('date', 'fields.date', 'date'), col('vehicle', 'fields.vehicle'),
     col('party', 'fields.broker'), col('route', 'fields.route'), col('freight', 'fields.freightRate', 'money'), col('commission', 'fields.commission', 'money'),
-    col('mt', 'fields.mt', 'money'), col('dihari', 'fields.dihariTotal', 'money'), col('due', 'fields.due', 'money'), col('received', 'fields.received', 'money'), col('balance', 'fields.balance', 'money'),
+    col('mt', 'fields.mt', 'money'), col('dihari', 'fields.dihariTotal', 'money'), col('due', 'fields.due', 'money'), col('received', 'fields.received', 'money'), col('balance', 'fields.balance', 'money'), col('notes', 'fields.notes'),
   ], (rows ?? []).map((a) => ({
     caseNo: a.case_no, direction: `direction.${a.direction}`, date: a.entry_date, vehicle: a.vehicle, party: a.party_name,
     route: [a.from_place, a.to_place].filter(Boolean).join(' - '), freight: a.freight_rate, commission: a.commission,
     mt: a.mt_mode === 'deduct' ? -a.mt_amount : a.mt_amount, dihari: a.dihari_mode === 'deduct' ? -a.dihari_total : a.dihari_total,
-    due: a.due, received: a.received, balance: a.balance,
+    due: a.due, received: a.received, balance: a.balance, notes: a.notes,
   })), [
     { label: 'fields.due', value: totals.due },
     { label: 'fields.received', value: totals.received, tone: 'good' },
@@ -61,8 +61,8 @@ export default function AdaList() {
   return (
     <Page title={t('modules.ada')} subtitle={t('web.list.entries', { count: rows?.length ?? 0 })} fit
       actions={<>
-        <PrintButton build={() => listDocument(report(), t('modules.ada'), periodText(range, t), t)} />
-        <Btn icon={<FileSpreadsheet size={16} />} onClick={() => downloadCsv(report(), 'ada-register', t)}>{t('web.excel')}</Btn>
+        <PrintButton build={() => listDocument(report(), t('modules.ada'), [periodText(range, t), term && `${t('fields.caseNo')}: ${term}`].filter(Boolean).join('  |  '), t)} />
+        <Btn icon={<FileSpreadsheet size={16} />} onClick={() => downloadCsv(report(), term ? `ada-register-${term.replace(/[^a-zA-Z0-9_-]/g, '')}` : 'ada-register', t)}>{t('web.excel')}</Btn>
         <AddButton to="/ada/new" label={t('web.shell.addAda')} />
       </>}
       bar={<>

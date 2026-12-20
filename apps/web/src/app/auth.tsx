@@ -32,10 +32,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(account);
   }, []);
   const signUp = useCallback(async (input: { name: string; email: string; phone?: string; password: string }) => {
-    const account = await auth.signUp(input);
-    auth.saveSession(account.id, true);
-    await reloadDb();
-    setUser(account);
+    await auth.signUp(input);
+    auth.clearSession();
+    setUser(null);
   }, []);
   const signOut = useCallback(() => {
     auth.clearSession();

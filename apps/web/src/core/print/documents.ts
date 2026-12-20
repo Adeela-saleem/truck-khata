@@ -23,7 +23,7 @@ export function adaDocument(a: AdaView, receipts: Receipt[], t: Translate): Prin
     { type: 'pairs', pairs: [
       [t('fields.caseNo'), a.case_no], [t('fields.direction'), t(`direction.${a.direction}`)], [t('fields.date'), formatDate(a.entry_date)],
       [t('fields.vehicle'), a.vehicle], [t('fields.weight'), a.weight], [t('fields.from'), a.from_place], [t('fields.to'), a.to_place],
-      [t('fields.empty'), a.empty], [t('fields.broker'), a.party_name], [t('fields.emptyMt'), a.empty_mt], [t('fields.dihari'), a.dihari],
+      [t('fields.empty'), a.empty], [t('fields.broker'), a.party_name], [t('fields.emptyMt'), a.empty_mt], [t('fields.dihari'), a.dihari], [t('fields.notes'), a.notes],
     ] },
     { type: 'totals', totals },
   ];

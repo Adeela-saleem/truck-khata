@@ -11,6 +11,13 @@ import { idbGet, idbSet } from './idb';
  * the database binary is also synced to/from the backend (/api/db).
  */
 const KEY = 'truckkhata.db';
+function activeDbKey(): string {
+  try {
+    const uid = localStorage.getItem('tk-session') ?? sessionStorage.getItem('tk-session');
+    if (uid) return `${KEY}:${uid}`;
+  } catch { /* ignore */ }
+  return `${KEY}:anon`;
+}
 const SAVE_DELAY = 300;
 
 let SQL: SqlJsStatic;
@@ -44,7 +51,7 @@ export function save(keepalive = false): Promise<void> {
   pragmas();
   saving = saving
     .then(async () => {
-      await idbSet('db', KEY, bytes);
+      await idbSet('db', activeDbKey(), bytes);
       if (isRemoteEnabled() && getToken()) {
         await apiPutBytes('/api/db', bytes, keepalive).catch(() => {});
       }
@@ -87,15 +94,15 @@ async function load() {
       const remote = await apiGetBytes('/api/db');
       if (remote) {
         bytes = remote;
-        await idbSet('db', KEY, remote);
+        await idbSet('db', activeDbKey(), remote);
       } else {
         bytes = undefined;
       }
     } catch {
-      bytes = await idbGet<Uint8Array>('db', KEY);
+      bytes = await idbGet<Uint8Array>('db', activeDbKey());
     }
   } else {
-    bytes = await idbGet<Uint8Array>('db', KEY);
+    bytes = await idbGet<Uint8Array>('db', activeDbKey());
   }
   sqlite?.close();
   sqlite = bytes ? new SQL.Database(bytes) : new SQL.Database();

@@ -12,7 +12,7 @@ import { useApp, useData } from '../../app/context';
 import { useDialog } from '../../app/dialog';
 import { moneyOrNull, moneyOrZero, useAction, useForm } from '../../app/hooks';
 import { Btn, Money, Note, SumLine } from '../../ui/bits';
-import { AutoValue, Choice, DateField, Field, FormSection, MoneyField, SuggestField } from '../../ui/fields';
+import { AutoValue, Choice, DateField, Field, FormSection, MoneyField, SuggestField, TextArea } from '../../ui/fields';
 import { Page } from '../../ui/Page';
 
 /** Blank is no days; anything else must be a whole number. */
@@ -33,7 +33,7 @@ export default function AdaForm() {
   const { values: f, set, setValues } = useForm({
     caseNo: params.get('caseNo') ?? '', direction: (params.get('direction') ?? 'outward') as Direction, date: today(),
     vehicle: '', weight: '', from: '', to: '', empty: '', party: '', freight: '', commission: '',
-    mt: '', mtMode: 'add' as AdjustMode, dihariDays: '', dihariRate: '', dihariMode: 'add' as AdjustMode, received: '',
+    mt: '', mtMode: 'add' as AdjustMode, dihariDays: '', dihariRate: '', dihariMode: 'add' as AdjustMode, received: '', notes: '',
   });
   const [loaded, setLoaded] = useState(!id);
   const [original, setOriginal] = useState({ caseNo: '', direction: 'outward' as Direction });
@@ -51,7 +51,7 @@ export default function AdaForm() {
         commission: moneyToInput(a.commission),
         mt: a.mt_amount ? moneyToInput(a.mt_amount) : '', mtMode: a.mt_mode,
         dihariDays: a.dihari_days === null ? '' : String(a.dihari_days), dihariRate: moneyToInput(a.dihari_rate), dihariMode: a.dihari_mode,
-        received: a.received ? moneyToInput(a.received) : '',
+        received: a.received ? moneyToInput(a.received) : '', notes: a.notes ?? '',
       });
       setOriginal({ caseNo: a.case_no, direction: a.direction });
       setReceiptCount(a.receipt_count);
@@ -99,7 +99,7 @@ export default function AdaForm() {
         caseNo: f.caseNo, direction: f.direction, entryDate: f.date, vehicle: f.vehicle, weight: f.weight, fromPlace: f.from, toPlace: f.to, empty: f.empty, partyName: f.party,
         freightRate: moneyOrZero(f.freight), commissionType: 'fixed' as const, commissionValue,
         mtAmount: moneyOrZero(f.mt), mtMode: f.mtMode, dihariDays: daysOrNull(f.dihariDays), dihariRate: moneyOrNull(f.dihariRate), dihariMode: f.dihariMode,
-        received: receivedEditable ? moneyOrZero(f.received) : undefined,
+        received: receivedEditable ? moneyOrZero(f.received) : undefined, notes: f.notes,
       };
       // Moving an entry onto another Case # or direction needs the same warning as creating one there.
       const moved = referenceKey(f.caseNo) !== referenceKey(original.caseNo) || f.direction !== original.direction;
@@ -148,6 +148,7 @@ export default function AdaForm() {
             <Field label={t('fields.from')} value={f.from} onChange={set('from')} />
             <Field label={t('fields.to')} value={f.to} onChange={set('to')} />
             <Field label={t('fields.empty')} value={f.empty} onChange={set('empty')} />
+            <TextArea label={t('fields.notes')} value={f.notes} onChange={set('notes')} className="sm:col-span-2" />
           </FormSection>
 
           <FormSection title={t('fields.freight')}>
