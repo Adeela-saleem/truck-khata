@@ -13,7 +13,6 @@ import { useAction, useForm } from '../../app/hooks';
 import { Segmented } from '../../components/shared/Segmented';
 import { Btn, Facts, Note, SectionCard } from '../../ui/bits';
 import { Choice, Field, FormSection, TextArea } from '../../ui/fields';
-import { SampleCard } from '../../ui/sample';
 import { Page } from '../../ui/Page';
 import { PrintPreview } from './PrintPreview';
 
@@ -34,7 +33,7 @@ export default function SettingsPage() {
       </div>}>
       {tab === 'company' && <CompanyTab />}
       {tab === 'preferences' && <PreferencesTab />}
-      {tab === 'backup' && <div className="flex flex-col gap-5"><BackupTab /><div className="max-w-[860px]"><SampleCard /></div></div>}
+      {tab === 'backup' && <BackupTab />}
     </Page>
   );
 }

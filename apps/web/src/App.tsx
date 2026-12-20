@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { BarChart3, BookOpenText, HandCoins, LayoutGrid, Receipt, Settings, ShieldCheck, Trash2, Truck, UserRound, Users } from 'lucide-react';
+import { BarChart3, BookOpenText, LayoutGrid, Receipt, Settings, ShieldCheck, Trash2, Truck, UserRound, Users } from 'lucide-react';
 import { Toaster } from './components/shared/Toast';
 import { AppProvider, useApp, useData } from './app/context';
 import { DialogHost } from './app/dialog';
@@ -13,7 +13,6 @@ import Dashboard from './pages/Dashboard';
 import Landing from './pages/Landing';
 
 const AdaList = lazy(() => import('./pages/ada/AdaList'));
-const ReceiptList = lazy(() => import('./pages/ada/ReceiptList'));
 const AdaForm = lazy(() => import('./pages/ada/AdaForm'));
 const AdaDetail = lazy(() => import('./pages/ada/AdaDetail'));
 const PartyList = lazy(() => import('./pages/parties/PartyList'));
@@ -49,7 +48,6 @@ function AppFrame() {
       heading: t('home.khata'),
       items: [
         { to: '/ada', label: t('web.ada.tipEntry'), Icon: BookOpenText },
-        { to: '/receipts', label: t('web.receipts.title'), Icon: HandCoins },
         { to: '/parties', label: t('modules.parties'), Icon: Users },
         { to: '/trips', label: t('modules.trips'), Icon: Truck },
         { to: '/bills', label: t('modules.bills'), Icon: Receipt },
@@ -74,7 +72,7 @@ function AppFrame() {
               <Route path="/ada/new" element={<AdaForm />} />
               <Route path="/ada/:id" element={<AdaDetail />} />
               <Route path="/ada/:id/edit" element={<AdaForm />} />
-              <Route path="/receipts" element={<ReceiptList />} />
+              <Route path="/receipts" element={<Navigate to="/parties" replace />} />
               <Route path="/parties" element={<PartyList />} />
               <Route path="/parties/new" element={<PartyForm />} />
               <Route path="/parties/:id" element={<PartyDetail />} />

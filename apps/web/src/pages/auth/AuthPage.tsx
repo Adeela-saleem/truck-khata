@@ -32,7 +32,13 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   const { signIn, signUp } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const signedUpNotice = mode === 'signin' && Boolean((location.state as { signedUp?: boolean } | null)?.signedUp);
+  const navState = location.state as { signedUp?: boolean; email?: string } | null;
+  const signedUpNotice = mode === 'signin' && Boolean(navState?.signedUp);
+  useEffect(() => {
+    if (mode === 'signin' && navState?.email && !f.email) {
+      setF((x) => ({ ...x, email: navState.email || '' }));
+    }
+  }, [mode, navState?.email]);
   const [errorKey, setErrorKey] = useState('');
   const [f, setF] = useState({ name: '', email: '', phone: '', password: '', confirm: '' });
   const [remember, setRemember] = useState(true);
@@ -106,7 +112,7 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
             <p role="alert" className="rounded-xl bg-bad/10 text-bad px-4 py-3 text-[13px] font-medium">
               {error}
               {errorKey === 'web.auth.errors.emailTaken' && (
-                <> <Link to="/login" className="underline font-semibold">Sign in instead</Link></>
+                <> <Link to="/login" state={{ email: f.email }} className="underline font-semibold">Sign in instead</Link></>
               )}
             </p>
           )}
