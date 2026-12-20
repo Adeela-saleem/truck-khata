@@ -176,7 +176,7 @@ export async function tripSheetReport(db: Db, cycles: CycleRow[], showVehicle: b
  * monthly costs (editable custom rows on web, or fixed Bill Book / manual costs) and the bachat.
  */
 async function vehicleReport(db: Db, filter: ReportFilter): Promise<ReportResult> {
-  const cycles = await listCycles(db, { vehicle: filter.vehicle, range: filter.range });
+  const cycles = await listCycles(db, { caseNo: filter.caseNo, vehicle: filter.vehicle, range: filter.range });
   const sheet = await tripSheetReport(db, cycles, !referenceKey(filter.vehicle));
   // Bills counted in a trip are already in that trip's profit.
   const bills = (await listBills(db, { range: filter.range, vehicle: filter.vehicle })).filter((b) => !b.count_in_profit);

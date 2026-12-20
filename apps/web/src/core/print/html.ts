@@ -70,11 +70,11 @@ export function renderDocument(doc: PrintDocument, company: Company, lang: Lang,
   const watermark = company.logo
     ? `<img class="wm-logo" src="${esc(company.logo)}" alt="" />`
     : `<div class="wm-text">${esc(name)}</div>`;
-  const contact = [company.phone, company.address].filter(Boolean).map(esc).join(' &nbsp;|&nbsp; ');
   const generated = `${esc(t('report.generatedOn'))}: ${formatDate(today())}`;
-  const aside = doc.aside
-    ? `<div class="aside">${doc.asideLabel ? `<span class="aside-label">${esc(doc.asideLabel)}</span>` : ''}<span class="aside-val">${esc(doc.aside)}</span></div>`
-    : '';
+  const leftMeta = doc.aside
+    ? `${doc.asideLabel ? `${esc(doc.asideLabel)}: ` : ''}${esc(doc.aside)}`
+    : (doc.badge ? esc(doc.badge) : '');
+  const rightMeta = company.phone ? `${lang === 'ur' ? 'موبائل' : 'Mobile'}: ${esc(company.phone)}` : '';
   return `<!DOCTYPE html>
 <html lang="${lang}" dir="${lang === 'ur' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -89,21 +89,16 @@ body { font-family: ${lang === 'ur' ? `'PrintUrdu', 'PrintLatin'` : `'PrintLatin
 .wm-logo { max-width: 60%; max-height: 45%; opacity: 0.08; }
 .wm-text { font-size: 60pt; font-weight: 700; opacity: 0.06; transform: rotate(-28deg); text-align: center; line-height: 1.6; }
 main { position: relative; z-index: 1; }
-header { border-bottom: 2pt solid #121412; padding-bottom: 10pt; margin-bottom: 14pt; }
-.brand-row { text-align: center; }
-.company { font-size: 13pt; font-weight: 700; color: #121412; text-transform: uppercase; letter-spacing: 0.03em; }
-.contact { font-size: 9pt; color: #4B5165; margin-top: 2pt; text-align: center; }
-h1 { font-size: 20pt; font-weight: 700; margin: 0; color: #121412; line-height: 1.2; }
-.title-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 12pt; margin-top: 8pt; }
-.title-main { display: block; white-space: nowrap; }
-.title-main h1 { display: inline-block; white-space: nowrap; vertical-align: baseline; }
-.badge { display: inline-block; vertical-align: baseline; position: relative; top: 3pt; margin-inline-start: 10pt; background: #15192B; color: #fff; font-size: 10.5pt; font-weight: 700; padding: 2pt 12pt 7pt; border-radius: 5pt; white-space: nowrap; line-height: 1.1; }
-.title-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2pt; }
-.generated { font-size: 9pt; color: #4B5165; white-space: nowrap; line-height: 1.2; }
-.aside { display: flex; align-items: baseline; gap: 8pt; white-space: nowrap; }
-.aside-label { font-size: 8.5pt; font-weight: 700; color: #4B5165; text-transform: uppercase; letter-spacing: 0.04em; }
-.aside-val { font-size: 12pt; font-weight: 700; color: #121412; }
-.subtitle { font-size: 10pt; color: #4B5165; margin-top: 2pt; }
+header { border-bottom: 1.5pt solid #121412; padding-bottom: 9pt; margin-bottom: 13pt; }
+.hdr-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 10pt; }
+.hdr-left { font-size: 9.5pt; font-weight: 700; color: #121412; text-align: start; white-space: nowrap; }
+.hdr-right { font-size: 9.5pt; font-weight: 700; color: #121412; text-align: end; white-space: nowrap; }
+.company { font-size: 16pt; font-weight: 700; color: #121412; text-align: center; letter-spacing: 0.01em; line-height: 1.2; }
+.contact { font-size: 8.8pt; color: #3D4250; margin-top: 2pt; text-align: center; line-height: 1.3; }
+.hdr-title { text-align: center; margin-top: 9pt; }
+h1 { font-size: 15pt; font-weight: 700; margin: 0; color: #121412; line-height: 1.2; }
+.generated { font-size: 9pt; color: #3D4250; margin-top: 2pt; text-align: center; line-height: 1.2; }
+.subtitle { font-size: 9.5pt; color: #4B5165; margin-top: 2pt; text-align: center; }
 h2 { font-size: 11pt; margin: 14pt 0 5pt; color: #121412; text-transform: uppercase; letter-spacing: 0.02em; break-after: avoid; }
 section { break-inside: auto; }
 .pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18pt; border-top: 0.75pt solid #8E939E; }
@@ -146,8 +141,19 @@ table.sheet.two td:last-child, table.sheet.two th:last-child, table.grid:not(.co
 </style></head><body>
 <div class="wm">${watermark}</div>
 <main>
-<header><div class="brand-row"><div class="company">${esc(name)}</div></div>${contact ? `<div class="contact">${contact}</div>` : ''}
-<div class="title-row"><div class="title-main"><h1>${esc(doc.title)}</h1>${doc.badge ? `<span class="badge">${esc(doc.badge)}</span>` : ''}</div><div class="title-right">${aside}<div class="generated">${generated}</div></div></div>${doc.subtitle ? `<div class="subtitle">${esc(doc.subtitle)}</div>` : ''}</header>
+<header>
+<div class="hdr-top">
+  <div class="hdr-left">${leftMeta}</div>
+  <div class="company">${esc(name)}</div>
+  <div class="hdr-right">${rightMeta}</div>
+</div>
+${company.address ? `<div class="contact">${esc(company.address)}</div>` : ''}
+<div class="hdr-title">
+  <h1>${esc(doc.title)}</h1>
+  <div class="generated">${generated}</div>
+  ${doc.subtitle ? `<div class="subtitle">${esc(doc.subtitle)}</div>` : ''}
+</div>
+</header>
 ${doc.sections.map(section).join('\n')}
 </main></body></html>`;
 }

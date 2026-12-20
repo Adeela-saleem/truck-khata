@@ -26,7 +26,7 @@ const kinds: ReportKind[] = ['vehicle', 'cycles', 'confirmed', 'provisional', 'a
 type FilterKey = 'caseNo' | 'vehicle' | 'party' | 'route';
 /** Filters shown for each report: only those that apply (SRS 08 FR-04). */
 const filtersFor: Record<ReportKind, FilterKey[]> = {
-  vehicle: ['vehicle'], cycles: ['caseNo', 'vehicle', 'party', 'route'], confirmed: ['caseNo', 'vehicle', 'party', 'route'], provisional: ['caseNo', 'vehicle', 'party', 'route'],
+  vehicle: ['caseNo', 'vehicle'], cycles: ['caseNo', 'vehicle', 'party', 'route'], confirmed: ['caseNo', 'vehicle', 'party', 'route'], provisional: ['caseNo', 'vehicle', 'party', 'route'],
   ada: ['caseNo', 'vehicle', 'party', 'route'], party: ['party', 'caseNo'], bills: ['caseNo', 'vehicle', 'party'], insurance: ['vehicle'],
 };
 
@@ -132,7 +132,7 @@ export default function Reports() {
   const shortMonth = month ? parseISODate(`${month}-01`).toLocaleDateString(lang === 'ur' ? 'ur-PK' : 'en-GB', { month: 'short', year: 'numeric' }) : t('range.all');
   const title = t(`report.${kind}`);
   const period = vehicleKind
-    ? `${monthName}  |  ${t('web.reports.vehicleBox')}: ${applied.vehicle ?? t('web.reports.allTrucks')}`
+    ? [monthName, `${t('web.reports.vehicleBox')}: ${applied.vehicle ?? t('web.reports.allTrucks')}`, applied.caseNo && `${t('fields.caseNo')}: ${applied.caseNo}`].filter(Boolean).join('  |  ')
     : periodText(range, t);
   const setFilter = (key: FilterKey) => (value: string) => setFilters((f) => ({ ...f, [key]: value }));
   const caps = (key: FilterKey) => key === 'caseNo' || key === 'vehicle';
