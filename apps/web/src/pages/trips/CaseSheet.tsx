@@ -274,25 +274,41 @@ function AdaFiles({ direction, entries, caseNo }: { direction: Direction; entrie
   return (
     <div className="flex flex-col gap-3">
       {entries.map((a) => (
-        <Link key={a.id} to={`/ada/${a.id}`} className="card-hover rounded-xl border border-line bg-surface-2/50 px-5 py-4 flex flex-col gap-3">
+        <div key={a.id} className="card-hover rounded-xl border border-line bg-surface-2/50 px-5 py-4 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[14px] font-semibold text-content">{title}</span>
-            <DirectionBadge direction={direction} />
+            <Link to={`/ada/${a.id}`} className="text-[14px] font-semibold text-content hover:underline">{title}</Link>
+            <div className="flex items-center gap-2">
+              <DirectionBadge direction={direction} />
+              <Link to={`/ada/${a.id}/edit`} className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-line bg-surface hover:bg-surface-2 text-[12px] font-medium text-content">
+                <Pencil size={12} /> {t('actions.edit')}
+              </Link>
+            </div>
           </div>
-          <p className="text-[13px] text-content-muted truncate">
-            <span className="tabular-nums">{formatDate(a.entry_date)}</span>
-            {(a.from_place || a.to_place) && <> · {[a.from_place, a.to_place].filter(Boolean).join(' → ')}</>}
-            {a.weight && <> · {a.weight}</>}
-          </p>
-          <dl className="grid grid-cols-3 gap-2">
-            {([['fields.due', a.due, undefined], ['fields.received', a.received, 'good'], ['fields.balance', a.balance, a.balance > 0 ? 'bad' : 'muted']] as const).map(([label, value, tone]) => (
-              <div key={label} className="min-w-0">
-                <dt className="text-[12px] text-content-subtle truncate">{t(label)}</dt>
-                <dd className="mt-0.5 text-[14px] font-semibold"><Money value={value} tone={tone} /></dd>
-              </div>
-            ))}
-          </dl>
-        </Link>
+          <Link to={`/ada/${a.id}`} className="flex flex-col gap-2">
+            <p className="text-[13px] text-content-muted truncate">
+              <span className="tabular-nums">{formatDate(a.entry_date)}</span>
+              {(a.from_place || a.to_place) && <> · {[a.from_place, a.to_place].filter(Boolean).join(' → ')}</>}
+              {a.weight && <> · {a.weight}</>}
+            </p>
+            {(a.mt_amount > 0 || a.dihari_total > 0 || a.commission > 0) && (
+              <p className="text-[12px] text-content-subtle tabular-nums">
+                {[
+                  a.commission > 0 ? `${t('fields.commission')}: ${formatPKR(a.commission)}` : null,
+                  a.mt_amount > 0 ? `${t('fields.mt')}: ${a.mt_mode === 'deduct' ? '-' : '+'}${formatPKR(a.mt_amount)}` : null,
+                  a.dihari_total > 0 ? `${t('fields.dihariTotal')}: ${a.dihari_mode === 'deduct' ? '-' : '+'}${formatPKR(a.dihari_total)}` : null,
+                ].filter(Boolean).join(' · ')}
+              </p>
+            )}
+            <dl className="grid grid-cols-3 gap-2">
+              {([['fields.due', a.due, undefined], ['fields.received', a.received, 'good'], ['fields.balance', a.balance, a.balance > 0 ? 'bad' : 'muted']] as const).map(([label, value, tone]) => (
+                <div key={label} className="min-w-0">
+                  <dt className="text-[12px] text-content-subtle truncate">{t(label)}</dt>
+                  <dd className="mt-0.5 text-[14px] font-semibold"><Money value={value} tone={tone} /></dd>
+                </div>
+              ))}
+            </dl>
+          </Link>
+        </div>
       ))}
     </div>
   );

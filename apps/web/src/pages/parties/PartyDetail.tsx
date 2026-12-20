@@ -36,6 +36,7 @@ export default function PartyDetail() {
   const [caseNo, setCaseNo] = useState('');
   const [kind, setKind] = useState<Kind>('all');
   const [entry, setEntry] = useState<Adjustment | 'new' | null>(null);
+  const [payCaseNo, setPayCaseNo] = useState<string | undefined>(undefined);
   const range = rangeFor(choice, custom);
   const { data } = useData(async (d) => {
     const account = await partyAccount(d, id, { range, caseNo, kind: kind === 'all' ? undefined : kind });
@@ -83,7 +84,7 @@ export default function PartyDetail() {
                 onClick={() => run(async () => { await setPartyArchived(db, id, !p.archived_at); })}>
                 {p.archived_at ? t('actions.unarchive') : t('actions.archive')}
               </Btn>
-              <Btn tone="primary" icon={<HandCoins size={16} />} onClick={() => setEntry('new')}>{t('web.parties.recordPayment')}</Btn>
+              <Btn tone="primary" icon={<HandCoins size={16} />} onClick={() => { setPayCaseNo(undefined); setEntry('new'); }}>{t('web.parties.recordPayment')}</Btn>
             </div>
           } />
 
@@ -112,6 +113,7 @@ export default function PartyDetail() {
                           <th scope="col" className={cn(th, 'text-end')}>{t('fields.due')}</th>
                           <th scope="col" className={cn(th, 'text-end')}>{t('fields.received')}</th>
                           <th scope="col" className={cn(th, 'text-end')}>{t('fields.balance')}</th>
+                          <th scope="col" className={cn(th, 'text-end')}></th>
                         </tr>
                       </thead>
                       <tbody>
@@ -124,6 +126,12 @@ export default function PartyDetail() {
                             <td className={cn(td, 'text-end')}><Money value={a.due} /></td>
                             <td className={cn(td, 'text-end')}><Money value={a.received} tone="good" /></td>
                             <td className={cn(td, 'text-end')}><Money value={a.balance} tone={a.balance > 0 ? 'bad' : 'muted'} className="font-semibold" /></td>
+                            <td className={cn(td, 'text-end')}>
+                              <button type="button" onClick={(e) => { e.stopPropagation(); setPayCaseNo(a.case_no); setEntry('new'); }}
+                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-line bg-surface hover:bg-surface-2 text-[12px] font-medium text-content">
+                                <HandCoins size={12} /> + Payment
+                              </button>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -187,7 +195,7 @@ export default function PartyDetail() {
           </aside>
         </div>
       </div>
-      <EntryModal partyId={id} entry={entry} caseNo={caseNo.trim() || undefined} onClose={() => setEntry(null)} />
+      <EntryModal partyId={id} entry={entry} caseNo={payCaseNo ?? (caseNo.trim() || undefined)} onClose={() => { setEntry(null); setPayCaseNo(undefined); }} />
     </Page>
   );
 }
