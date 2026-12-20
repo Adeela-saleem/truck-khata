@@ -9,6 +9,7 @@ import { caseDocument } from '../../core/print/documents';
 import type { AdaView } from '../../core/repo/ada';
 import { getCaseView, markCaseComplete, ratePerUnit, reopenCase, sheetHeader, sheetTotals, type Expense, type Leg } from '../../core/repo/cases';
 import { useApp, useData } from '../../app/context';
+import { useAdaLabels } from '../../app/fieldLabels';
 import { useDialog } from '../../app/dialog';
 import { useAction } from '../../app/hooks';
 import { EmptyState } from '../../components/shared/states';
@@ -255,6 +256,9 @@ function SheetTotals({ st, confirmed, hasAda }: { st: ReturnType<typeof sheetTot
 /** One side of the case in Ada Register: its entries with due, received and balance, or a way to add it. */
 function AdaFiles({ direction, entries, caseNo }: { direction: Direction; entries: AdaView[]; caseNo: string }) {
   const { t } = useApp();
+  const { labels: customLabels } = useAdaLabels();
+  const mtLabel = customLabels.mt || t('fields.mt');
+  const dihariLabel = customLabels.dihari || t('fields.dihariTotal');
   const title = t(direction === 'outward' ? 'trip.market' : 'trip.returnLoad');
   if (entries.length === 0) {
     return (
@@ -294,8 +298,8 @@ function AdaFiles({ direction, entries, caseNo }: { direction: Direction; entrie
               <p className="text-[12px] text-content-subtle tabular-nums">
                 {[
                   a.commission > 0 ? `${t('fields.commission')}: ${formatPKR(a.commission)}` : null,
-                  a.mt_amount > 0 ? `${t('fields.mt')}: ${a.mt_mode === 'deduct' ? '-' : '+'}${formatPKR(a.mt_amount)}` : null,
-                  a.dihari_total > 0 ? `${t('fields.dihariTotal')}: ${a.dihari_mode === 'deduct' ? '-' : '+'}${formatPKR(a.dihari_total)}` : null,
+                  a.mt_amount > 0 ? `${mtLabel}: ${a.mt_mode === 'deduct' ? '-' : '+'}${formatPKR(a.mt_amount)}` : null,
+                  a.dihari_total > 0 ? `${dihariLabel}: ${a.dihari_mode === 'deduct' ? '-' : '+'}${formatPKR(a.dihari_total)}` : null,
                 ].filter(Boolean).join(' · ')}
               </p>
             )}

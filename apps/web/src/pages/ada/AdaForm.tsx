@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Save } from 'lucide-react';
+import { Pencil, Save } from 'lucide-react';
 import { adaAmounts, dihariAmount, type AdjustMode, type Direction } from '../../core/domain/calc';
 import { today } from '../../core/domain/dates';
 import { referenceKey } from '../../core/domain/keys';
@@ -9,6 +9,7 @@ import { AppError } from '../../core/db/core';
 import { createAda, existingAdaForCaseNo, getAda, updateAda } from '../../core/repo/ada';
 import { partyNames } from '../../core/repo/parties';
 import { useApp, useData } from '../../app/context';
+import { useAdaLabels } from '../../app/fieldLabels';
 import { useDialog } from '../../app/dialog';
 import { moneyOrNull, moneyOrZero, useAction, useForm } from '../../app/hooks';
 import { Btn, Money, Note, SumLine } from '../../ui/bits';
@@ -25,6 +26,12 @@ function daysOrNull(text: string): number | null {
 
 export default function AdaForm() {
   const { db, t } = useApp();
+  const { labels: customLabels, saveLabels, resetLabels } = useAdaLabels();
+  const [editingLabels, setEditingLabels] = useState(false);
+  const [draftMt, setDraftMt] = useState('');
+  const [draftDihari, setDraftDihari] = useState('');
+  const mtLabel = customLabels.mt || t('fields.mt');
+  const dihariLabel = customLabels.dihari || t('fields.dihariTotal');
   const navigate = useNavigate();
   const { ask, toast } = useDialog();
   const { busy, run } = useAction();
@@ -156,13 +163,53 @@ export default function AdaForm() {
             <MoneyField label={t('fields.commission')} value={f.commission} onChange={set('commission')} hint={t('fields.commissionFixed')} />
           </FormSection>
 
-          <FormSection title={t('form.extras')} note={t('web.ada.extrasNote')}>
-            <MoneyField label={t('fields.mtAmount')} value={f.mt} onChange={set('mt')} />
-            <Choice label={`${t('fields.mt')}: ${t('adjust.label')}`} value={f.mtMode} onChange={set('mtMode')} options={modeOptions} />
-            <Field label={t('fields.dihariDays')} value={f.dihariDays} onChange={set('dihariDays')} inputMode="numeric" />
-            <MoneyField label={t('fields.dihariRate')} value={f.dihariRate} onChange={set('dihariRate')} />
-            <AutoValue label={t('fields.dihariTotal')} value={`Rs ${(preview.dihari / 100).toLocaleString('en-US')}`} />
-            <Choice label={`${t('fields.dihariTotal')}: ${t('adjust.label')}`} value={f.dihariMode} onChange={set('dihariMode')} options={modeOptions} />
+          <FormSection title={`${mtLabel} / ${dihariLabel}`} note={t('web.ada.extrasNote')}>
+            <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pb-1">
+              {!editingLabels ? (
+                <button
+                  type="button"
+                  onClick={() => { setDraftMt(mtLabel); setDraftDihari(dihariLabel); setEditingLabels(true); }}
+                  className="inline-flex items-center gap-1.5 text-[12px] font-medium text-content-muted hover:text-content transition-colors"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Edit attribute names</span>
+                </button>
+              ) : (
+                <div className="w-full rounded-xl border border-line bg-surface-2 p-3 flex flex-col sm:flex-row gap-2 sm:items-end">
+                  <div className="flex-1">
+                    <label className="block text-[11px] text-content-subtle mb-1">First attribute name</label>
+                    <input
+                      type="text"
+                      value={draftMt}
+                      onChange={(e) => setDraftMt(e.target.value)}
+                      placeholder={t('fields.mt')}
+                      className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[13px] text-content outline-none focus:border-accent"
+                    />
+                  </div>
+                  <div className="flex-1">
+                    <label className="block text-[11px] text-content-subtle mb-1">Second attribute name</label>
+                    <input
+                      type="text"
+                      value={draftDihari}
+                      onChange={(e) => setDraftDihari(e.target.value)}
+                      placeholder={t('fields.dihariTotal')}
+                      className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[13px] text-content outline-none focus:border-accent"
+                    />
+                  </div>
+                  <div className="flex gap-1.5">
+                    <Btn tone="primary" className="!py-1.5 !px-3 !text-[12px]" onClick={() => { saveLabels({ mt: draftMt, dihari: draftDihari }); setEditingLabels(false); }}>Save</Btn>
+                    <Btn className="!py-1.5 !px-3 !text-[12px]" onClick={() => { resetLabels(); setEditingLabels(false); }}>Reset</Btn>
+                    <Btn className="!py-1.5 !px-3 !text-[12px]" onClick={() => setEditingLabels(false)}>Cancel</Btn>
+                  </div>
+                </div>
+              )}
+            </div>
+            <MoneyField label={customLabels.mt ? `${customLabels.mt} (extra amount)` : t('fields.mtAmount')} value={f.mt} onChange={set('mt')} />
+            <Choice label={`${mtLabel}: ${t('adjust.label')}`} value={f.mtMode} onChange={set('mtMode')} options={modeOptions} />
+            <Field label={customLabels.dihari ? `${customLabels.dihari}: days` : t('fields.dihariDays')} value={f.dihariDays} onChange={set('dihariDays')} inputMode="numeric" />
+            <MoneyField label={customLabels.dihari ? `${customLabels.dihari}: amount per day` : t('fields.dihariRate')} value={f.dihariRate} onChange={set('dihariRate')} />
+            <AutoValue label={dihariLabel} value={`Rs ${(preview.dihari / 100).toLocaleString('en-US')}`} />
+            <Choice label={`${dihariLabel}: ${t('adjust.label')}`} value={f.dihariMode} onChange={set('dihariMode')} options={modeOptions} />
           </FormSection>
 
           <FormSection title={t('form.payment')}>
@@ -183,8 +230,8 @@ export default function AdaForm() {
             <SumLine label={t('fields.freightRate')} value={parseMoney(f.freight) ?? 0} />
             <SumLine label={t('fields.commission')} value={preview.commission} sign="-" />
             <SumLine label={t('fields.net')} value={preview.net} total />
-            <SumLine label={`${t('fields.mt')} (${t(`adjust.${f.mtMode}`)})`} value={parseMoney(f.mt) ?? 0} sign={f.mtMode === 'deduct' ? '-' : '+'} />
-            <SumLine label={`${t('fields.dihariTotal')} (${t(`adjust.${f.dihariMode}`)})`} value={preview.dihari} sign={f.dihariMode === 'deduct' ? '-' : '+'} />
+            <SumLine label={`${mtLabel} (${t(`adjust.${f.mtMode}`)})`} value={parseMoney(f.mt) ?? 0} sign={f.mtMode === 'deduct' ? '-' : '+'} />
+            <SumLine label={`${dihariLabel} (${t(`adjust.${f.dihariMode}`)})`} value={preview.dihari} sign={f.dihariMode === 'deduct' ? '-' : '+'} />
             <SumLine label={t('fields.due')} value={preview.due} total />
             <SumLine label={t('fields.received')} value={parseMoney(f.received) ?? 0} sign="-" tone="good" />
             <div className="mt-3 rounded-xl bg-surface-2 border border-line px-4 py-3 flex items-baseline justify-between">
