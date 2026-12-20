@@ -34,7 +34,7 @@ function Cell({ col, row, highlight }: { col: ReportColumn; row: ReportRow; high
   }
   if (value === null || value === undefined || value === '') return <span className="text-content-subtle">–</span>;
   if (col.key === 'vehicle') return <span dir="ltr" className="font-mono text-[14px]">{String(value)}</span>;
-  const long = col.key === 'items' || col.key === 'note' || col.key === 'route' || col.key === 'party' || col.key === 'broker';
+  const long = col.key === 'items' || col.key === 'note' || col.key === 'route' || col.key === 'party' || col.key === 'broker' || col.key === 'returnBroker' || col.key === 'returnStation';
   return <span dir="auto" className={cn(long && 'block max-w-[240px] truncate')} title={long ? String(value) : undefined}>{String(value)}</span>;
 }
 
@@ -78,7 +78,7 @@ export function ReportTable({ title, note, report, highlight, empty, actions }: 
               <tr className="noir-thead">
                 {report.columns.map((c) => (
                   <th key={c.key} scope="col" className={cn('h-[48px] px-4 first:ps-6 last:pe-6 bg-surface text-[13px] font-medium text-content-subtle whitespace-nowrap border-b border-line', align(c))}>
-                    {t(c.label)}
+                    {c.text ?? t(c.label)}
                   </th>
                 ))}
               </tr>

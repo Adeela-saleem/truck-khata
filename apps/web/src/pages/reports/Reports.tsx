@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { FileSpreadsheet } from 'lucide-react';
+import { FileSpreadsheet, Plus, Trash2 } from 'lucide-react';
 import { sum } from '../../core/domain/calc';
 import { monthRange, parseISODate, today } from '../../core/domain/dates';
 import { referenceKey } from '../../core/domain/keys';
@@ -8,7 +8,7 @@ import { listBills } from '../../core/repo/bills';
 import { listCycles } from '../../core/repo/cases';
 import { listInsurance } from '../../core/repo/insurance';
 import { reportToDocument } from '../../core/print/html';
-import { buildReport, fixedCostKeys, type FixedCostKey, type ManualMonthlyCosts, type ReportKind, type ReportResult, type ReportTotal } from '../../core/repo/reports';
+import { buildReport, fixedCostKeys, type CustomMonthlyCost, type FixedCostKey, type ReportKind, type ReportResult, type ReportTotal } from '../../core/repo/reports';
 import type { Db } from '../../core/db/core';
 import { useApp, useData } from '../../app/context';
 import { Segmented } from '../../components/shared/Segmented';
@@ -29,15 +29,37 @@ const filtersFor: Record<ReportKind, FilterKey[]> = {
 };
 
 const box = 'noir-input h-8 px-2.5 rounded-lg text-[13px] text-content placeholder:text-content-subtle focus:outline-none';
-const emptyManual = (): Record<FixedCostKey, string> => ({ salary: '', tyre: '', munshiyana: '', spare: '', trolley: '' });
 
-function loadManual(storageKey: string): Record<FixedCostKey, string> {
+type EditableCostRow = { id: string; key?: FixedCostKey; label: string; amount: string };
+
+const defaultCostRows = (t: (k: string) => string): EditableCostRow[] =>
+  fixedCostKeys.map((k) => ({ id: k, key: k, label: t(`report.costs.${k}`), amount: '' }));
+
+function loadCostRows(storageKey: string, t: (k: string) => string): EditableCostRow[] {
   try {
     const raw = localStorage.getItem(storageKey);
-    if (!raw) return emptyManual();
-    return { ...emptyManual(), ...JSON.parse(raw) };
+    if (!raw) return defaultCostRows(t);
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.map((r, i) => ({
+        id: typeof r?.id === 'string' ? r.id : `row-${i}`,
+        key: r?.key,
+        label: typeof r?.label === 'string' ? r.label : '',
+        amount: typeof r?.amount === 'string' ? r.amount : '',
+      }));
+    }
+    // Migrate previous fixed-object format `{ salary: '...', tyre: '...' }`.
+    if (parsed && typeof parsed === 'object') {
+      return fixedCostKeys.map((k) => ({
+        id: k,
+        key: k,
+        label: t(`report.costs.${k}`),
+        amount: typeof parsed[k] === 'string' ? parsed[k] : '',
+      }));
+    }
+    return defaultCostRows(t);
   } catch {
-    return emptyManual();
+    return defaultCostRows(t);
   }
 }
 
@@ -65,34 +87,38 @@ export default function Reports() {
   const applied = Object.fromEntries(filtersFor[kind].map((k) => [k, filters[k].trim()]).filter(([, v]) => v)) as Partial<Record<FilterKey, string>>;
 
   const storageKey = `truckkhata:monthlyCosts:${month || 'all'}:${referenceKey(applied.vehicle) || 'all'}`;
-  const [manualText, setManualText] = useState<Record<FixedCostKey, string>>(() => loadManual(storageKey));
-  useEffect(() => { setManualText(loadManual(storageKey)); }, [storageKey]);
+  const [costRows, setCostRows] = useState<EditableCostRow[]>(() => loadCostRows(storageKey, t));
+  useEffect(() => { setCostRows(loadCostRows(storageKey, t)); }, [storageKey]);
 
-  const setManualField = (key: FixedCostKey, value: string) => {
-    setManualText((prev) => {
-      const next = { ...prev, [key]: value };
-      try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* ignore */ }
-      return next;
-    });
+  const persistRows = (next: EditableCostRow[]) => {
+    try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* ignore */ }
+    return next;
   };
 
-  const manualCosts = useMemo<ManualMonthlyCosts>(() => {
-    const out: ManualMonthlyCosts = {};
-    for (const k of fixedCostKeys) {
-      const txt = manualText[k].trim();
-      if (txt === '') {
-        out[k] = null;
-      } else {
-        const parsed = parseMoney(txt);
-        if (parsed !== null) out[k] = parsed;
-      }
-    }
-    return out;
-  }, [manualText]);
+  const updateCostRow = (id: string, patch: Partial<Pick<EditableCostRow, 'label' | 'amount'>>) => {
+    setCostRows((prev) => persistRows(prev.map((r) => (r.id === id ? { ...r, ...patch } : r))));
+  };
+
+  const addCostRow = () => {
+    setCostRows((prev) => persistRows([...prev, { id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, label: '', amount: '' }]));
+  };
+
+  const removeCostRow = (id: string) => {
+    setCostRows((prev) => persistRows(prev.filter((r) => r.id !== id)));
+  };
+
+  const manualCostRows = useMemo<CustomMonthlyCost[]>(() =>
+    costRows.map((r) => {
+      const txt = r.amount.trim();
+      if (txt === '') return { id: r.id, key: r.key, label: r.label, amount: null, empty: true };
+      const parsed = parseMoney(txt);
+      return { id: r.id, key: r.key, label: r.label, amount: parsed ?? 0, empty: parsed === null };
+    }),
+  [costRows]);
 
   const { data: report } = useData(
-    (db) => buildReport(db, kind, { range, ...applied, ...(vehicleKind ? { manualCosts } : {}) }),
-    [kind, range.from, range.to, JSON.stringify(applied), vehicleKind ? JSON.stringify(manualCosts) : ''],
+    (db) => buildReport(db, kind, { range, ...applied, ...(vehicleKind ? { manualCostRows } : {}) }),
+    [kind, range.from, range.to, JSON.stringify(applied), vehicleKind ? JSON.stringify(manualCostRows) : ''],
   );
   // A stale report from the previous tab would show the wrong columns for a moment.
   const shown = report?.kind === kind ? report : undefined;
@@ -144,7 +170,17 @@ export default function Reports() {
             <ReportTable title={title} note={shown ? `${t('web.reports.records', { count: shown.rows.length })}  |  ${period}` : undefined}
               report={shown} highlight={applied.caseNo} empty={{ title: t('empty.report'), hint: t('empty.reportHint') }} />
           </div>
-          {vehicleKind && <div className="fit:col-span-4 xl:col-span-3 fit:min-h-0"><MonthlyCosts report={shown} manualText={manualText} onChange={setManualField} /></div>}
+          {vehicleKind && (
+            <div className="fit:col-span-4 xl:col-span-3 fit:min-h-0">
+              <MonthlyCosts
+                report={shown}
+                rows={costRows}
+                onChange={updateCostRow}
+                onAdd={addCostRow}
+                onRemove={removeCostRow}
+              />
+            </div>
+          )}
         </div>
       </div>
     </Page>
@@ -168,8 +204,8 @@ function Figures({ report }: { report: ReportResult }) {
     <div className="shrink-0 flex flex-col sm:flex-row gap-4">
       {items.length > 0 && (
         <div className="card flex-1 min-w-0 grid grid-cols-2 sm:grid-cols-3 lg:flex lg:divide-x lg:rtl:divide-x-reverse lg:divide-line px-2 py-4">
-          {items.map((x) => (
-            <div key={x.label + (x.text ?? '')} className="min-w-0 lg:flex-1 px-4 py-1.5">
+          {items.map((x, idx) => (
+            <div key={`${x.label}-${x.text ?? ''}-${idx}`} className="min-w-0 lg:flex-1 px-4 py-1.5">
               <p className="text-[13px] text-content-muted truncate">{label(x, t)}</p>
               <Money value={x.value} tone={x.value < 0 ? 'bad' : undefined}
                 className="mt-1 block font-display text-[20px] leading-tight font-semibold tracking-[-0.02em] text-content" />
@@ -187,17 +223,20 @@ function Figures({ report }: { report: ReportResult }) {
   );
 }
 
-/** The monthly sheet's bottom half: trips profit, manual monthly entries (plus any Bill Book extras), then the bachat. */
-function MonthlyCosts({ report, manualText, onChange }: {
+/** The monthly sheet's bottom half: trips profit, fully editable monthly cost rows (plus Bill Book extras), then the bachat. */
+function MonthlyCosts({ report, rows, onChange, onAdd, onRemove }: {
   report: ReportResult | undefined;
-  manualText: Record<FixedCostKey, string>;
-  onChange: (key: FixedCostKey, value: string) => void;
+  rows: EditableCostRow[];
+  onChange: (id: string, patch: Partial<Pick<EditableCostRow, 'label' | 'amount'>>) => void;
+  onAdd: () => void;
+  onRemove: (id: string) => void;
 }) {
   const { t } = useApp();
   const totals = report?.totals ?? [];
   const gross = totals.find((x) => x.label === 'report.grossProfit');
   const bachat = totals.find((x) => x.label === 'report.bachat');
-  const extras = totals.filter((x) => x.label === '' && x.text);
+  const customLabels = new Set(rows.map((r) => r.label.trim().toLowerCase()).filter(Boolean));
+  const extras = totals.filter((x) => x.label === '' && x.text && !customLabels.has(x.text.trim().toLowerCase()));
   return (
     <section className="card flex flex-col fit:max-h-full">
       <div className="shrink-0 flex items-baseline justify-between gap-3 px-6 py-4 card-head">
@@ -207,14 +246,24 @@ function MonthlyCosts({ report, manualText, onChange }: {
       <div className="flex-1 min-h-0 overflow-auto scroll-thin px-6 py-3">
         <SumLine label={t('report.grossProfit')} value={gross?.value ?? 0} />
         <div className="py-2 flex flex-col gap-2">
-          {fixedCostKeys.map((k) => (
-            <label key={k} className="flex items-center justify-between gap-3 text-[13px]">
-              <span className="text-content-muted">{t(`report.costs.${k}`)}</span>
-              <input type="text" inputMode="decimal" dir="ltr" placeholder="—" aria-label={t(`report.costs.${k}`)}
-                value={manualText[k]} onChange={(e) => onChange(k, e.target.value)}
-                className={`${box} w-28 text-end tabular-nums`} />
-            </label>
+          {rows.map((r) => (
+            <div key={r.id} className="flex items-center gap-2 text-[13px]">
+              <input type="text" value={r.label} placeholder="Cost name" aria-label="Cost name"
+                onChange={(e) => onChange(r.id, { label: e.target.value })}
+                className={`${box} min-w-0 flex-1`} />
+              <input type="text" inputMode="decimal" dir="ltr" placeholder="—" aria-label={r.label || 'Amount'}
+                value={r.amount} onChange={(e) => onChange(r.id, { amount: e.target.value })}
+                className={`${box} w-24 text-end tabular-nums shrink-0`} />
+              <button type="button" onClick={() => onRemove(r.id)} aria-label="Remove cost"
+                className="w-7 h-7 rounded-lg grid place-items-center text-content-subtle hover:text-bad hover:bg-bad/10 transition-colors shrink-0">
+                <Trash2 size={14} />
+              </button>
+            </div>
           ))}
+          <button type="button" onClick={onAdd}
+            className="mt-1 h-8 px-3 rounded-lg border border-dashed border-line-strong text-[12px] font-medium text-content-muted hover:text-content hover:bg-surface-2 inline-flex items-center justify-center gap-1.5 transition-colors">
+            <Plus size={14} /> Add cost
+          </button>
         </div>
         {extras.map((c) => <SumLine key={c.text} label={c.text!} value={Math.abs(c.value)} sign="-" />)}
         <SumLine label={t('report.bachat')} value={bachat?.value ?? 0} total tone={(bachat?.value ?? 0) < 0 ? 'bad' : undefined} />

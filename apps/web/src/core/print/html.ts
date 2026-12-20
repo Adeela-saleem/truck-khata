@@ -216,7 +216,7 @@ export function reportToDocument(report: ReportResult, title: string, subtitle: 
       asideLabel: opts?.monthLabel ? t('report.monthLabel') : undefined,
       aside: opts?.monthLabel,
       sections: [
-        { type: 'table', head: cols.map((c) => t(labelMap[c.key] ?? c.label)), rows, numeric, bold, nowrap },
+        { type: 'table', head: cols.map((c) => c.text ?? t(labelMap[c.key] ?? c.label)), rows, numeric, bold, nowrap },
         { type: 'totals', totals, note, compact: true, firstBold: true },
       ],
       landscape: true,
@@ -235,7 +235,7 @@ export function reportToDocument(report: ReportResult, title: string, subtitle: 
     type: 'table', numeric,
     // Dates and references stay on one line, as in the sheet.
     nowrap: report.columns.flatMap((c, i) => (c.type === 'date' || c.key === 'caseNo' || c.key === 'vehicle' ? [i] : [])),
-    head: report.columns.map((c) => t(c.label)),
+    head: report.columns.map((c) => c.text ?? t(c.label)),
     rows: report.rows.map((row) => report.columns.map((c) => (c.type === 'money' ? formatPKR(Number(row[c.key] ?? 0)) : show(c, row[c.key])))),
     foot: report.foot ? report.columns.map((c, i) => (i === 0 && typeof report.foot?.[c.key] === 'string' ? t(String(report.foot[c.key])) : show(c, report.foot?.[c.key]))) : undefined,
   }];

@@ -4,8 +4,6 @@ import { referenceKey } from '../domain/keys';
 import type { Db } from '../db/core';
 import { adaTotals, listAda } from './ada';
 import { listBills } from './bills';
-import { en } from '../i18n/en';
-import { ur } from '../i18n/ur';
 import { getCaseView, listCycles, sheetTotals, type CaseView, type CycleRow } from './cases';
 import { listInsurance } from './insurance';
 import { listParties, partyAccount } from './parties';
@@ -15,10 +13,21 @@ export type ReportKind = 'vehicle' | 'cycles' | 'confirmed' | 'provisional' | 'a
 export const fixedCostKeys = ['salary', 'tyre', 'munshiyana', 'spare', 'trolley'] as const;
 export type FixedCostKey = (typeof fixedCostKeys)[number];
 export type ManualMonthlyCosts = Partial<Record<FixedCostKey, number | null>>;
-export type ReportFilter = { range: DateRange; caseNo?: string; vehicle?: string; party?: string; route?: string; direction?: Direction; manualCosts?: ManualMonthlyCosts };
+export type CustomMonthlyCost = { id: string; key?: FixedCostKey; label: string; amount: number | null; empty?: boolean };
+export type ReportFilter = {
+  range: DateRange;
+  caseNo?: string;
+  vehicle?: string;
+  party?: string;
+  route?: string;
+  direction?: Direction;
+  manualCosts?: ManualMonthlyCosts;
+  manualCostRows?: CustomMonthlyCost[];
+};
 
 export type ColumnType = 'text' | 'money' | 'date' | 'status';
-export type ReportColumn = { key: string; label: string; type: ColumnType };
+/** `text` overrides the translated `label`, for dynamic expense names typed on a trip. */
+export type ReportColumn = { key: string; label: string; text?: string; type: ColumnType };
 export type ReportRow = Record<string, string | number | null>;
 /** `label` is a translation key; `text` is used as-is instead, for names typed by the user. */
 /** `cost` marks a monthly cost taken off after the trips (the bottom block of the monthly sheet). */
@@ -26,7 +35,7 @@ export type ReportTotal = { label: string; text?: string; value: number; tone?: 
 /** `foot` is a totals row under the table, keyed like the rows. */
 export type ReportResult = { kind: ReportKind; columns: ReportColumn[]; rows: ReportRow[]; totals: ReportTotal[]; foot?: ReportRow };
 
-const col = (key: string, label: string, type: ColumnType = 'text'): ReportColumn => ({ key, label, type });
+const col = (key: string, label: string, type: ColumnType = 'text', text?: string): ReportColumn => ({ key, label, type, text });
 
 async function cycleReport(db: Db, kind: 'cycles' | 'confirmed' | 'provisional', filter: ReportFilter): Promise<ReportResult> {
   const all = await listCycles(db, { caseNo: filter.caseNo, vehicle: filter.vehicle, party: filter.party, route: filter.route, range: filter.range });
@@ -54,32 +63,38 @@ async function cycleReport(db: Db, kind: 'cycles' | 'confirmed' | 'provisional',
   };
 }
 
-/** Expense types are saved as typed, in English or Urdu, so both names count. */
-const isType = (category: string, type: 'diesel' | 'oil') => {
-  const c = category.trim().toLowerCase();
-  return c.includes(type) || c === en.expenseType[type].toLowerCase() || c === ur.expenseType[type];
-};
-
+/**
+ * Per-trip row for the monthly vehicle sheet:
+ * - Strictly outward station & outward broker (no return station / return broker names).
+ * - First 3 expense entries shown as separate columns; everything below them goes into Trip expenses.
+ */
 function tripColumns(v: CaseView) {
   const st = sheetTotals(v);
-  const diesel = v.expenses.filter((e) => isType(e.category, 'diesel'));
-  const oil = v.expenses.filter((e) => isType(e.category, 'oil'));
-  const litres = diesel.reduce((n, e) => n + (Number((e.quantity ?? '').replace(/,/g, '')) || 0), 0);
-  const dieselTotal = sum(diesel.map((e) => e.amount));
-  const oilTotal = sum(oil.map((e) => e.amount));
   const out = v.adaOutward[0];
   const ret = v.adaReturn[0];
+  const first3 = v.expenses.slice(0, 3);
+  const exp1 = first3[0]?.amount ?? 0;
+  const exp2 = first3[1]?.amount ?? 0;
+  const exp3 = first3[2]?.amount ?? 0;
+  const dieselEntry = v.expenses.find((e) => e.category.trim().toLowerCase().includes('diesel')) ?? first3[0];
+  const litres = dieselEntry?.quantity ? (Number(dieselEntry.quantity.replace(/,/g, '')) || 0) : 0;
   return {
     outwardDate: v.outward?.trip_date ?? out?.entry_date ?? null,
     returnDate: v.returnLeg?.trip_date ?? ret?.entry_date ?? null,
     weight: [out?.weight ?? v.outward?.weight, ret?.weight ?? v.returnLeg?.weight].filter(Boolean).join(' / ') || null,
     station: v.outward?.to_place ?? out?.to_place ?? null,
-    market: st.outwardFreight, returnFreight: st.returnFreight,
+    returnStation: v.returnLeg?.to_place ?? ret?.to_place ?? null,
+    broker: v.outward?.party_name ?? out?.party_name ?? null,
+    returnBroker: v.returnLeg?.party_name ?? ret?.party_name ?? null,
+    market: st.outwardFreight,
+    returnFreight: st.returnFreight,
     returnCommission: sum(v.adaReturn.map((a) => a.commission)),
     litres: litres ? String(litres) : null,
-    diesel: dieselTotal, oil: oilTotal,
-    // Everything else on the trip: peshgi, bilty, loading, toll, counted bills.
-    tripExp: st.expenses - dieselTotal - oilTotal,
+    exp1,
+    exp2,
+    exp3,
+    // Everything from the 4th expense entry onward, plus counted bills.
+    tripExp: st.expenses - exp1 - exp2 - exp3,
     profit: st.profit,
   };
 }
@@ -94,45 +109,71 @@ const fixedCosts = [
 ] as const;
 
 /**
- * Trips laid out like the company's monthly sheet: going and return dates, weights, station,
- * broker, market and return freight, return commission, litres, diesel and oil apart, the rest
- * of the trip expenses and the trip profit, with a totals row under the columns.
+ * Trips laid out like the company's monthly sheet: going and return dates, weights, outward station,
+ * outward broker, market and return freight, return commission, litres, first 3 expense entries
+ * as separate columns, the rest of the trip expenses and the trip profit, with a totals row.
  */
 export async function tripSheetReport(db: Db, cycles: CycleRow[], showVehicle: boolean): Promise<ReportResult> {
   const views = (await Promise.all(cycles.map((c) => getCaseView(db, c.caseId)))).filter((v): v is CaseView => v !== null);
-  const rows = cycles.map((c, i) => ({ caseNo: c.caseNo, vehicle: c.vehicle, broker: c.partyName, ...tripColumns(views[i]) }))
+  const rows = views
+    .map((v, i) => ({ caseNo: cycles[i].caseNo, vehicle: cycles[i].vehicle, ...tripColumns(v) }))
     .sort((a, b) => (a.outwardDate ?? '').localeCompare(b.outwardDate ?? ''));
+
+  const pickExpenseName = (idx: number) => {
+    for (const v of views) {
+      const name = v.expenses[idx]?.category?.trim();
+      if (name) return name;
+    }
+    return undefined;
+  };
+  const exp1Text = pickExpenseName(0);
+  const exp2Text = pickExpenseName(1);
+  const exp3Text = pickExpenseName(2);
+  const hasExp3 = rows.some((r) => r.exp3 !== 0) || Boolean(exp3Text);
+
   const litres = rows.reduce((n, r) => n + (Number(r.litres) || 0), 0);
+  const exp1Sum = sum(rows.map((r) => r.exp1));
+  const exp2Sum = sum(rows.map((r) => r.exp2));
+  const exp3Sum = sum(rows.map((r) => r.exp3));
+  const tripExpSum = sum(rows.map((r) => r.tripExp));
+
+  const totals: ReportTotal[] = [
+    { label: 'report.totalFreight', value: sum(rows.map((r) => r.market + r.returnFreight)) },
+    { label: 'expenseType.diesel', text: exp1Text, value: exp1Sum },
+    { label: 'expenseType.oil', text: exp2Text, value: exp2Sum },
+    ...(hasExp3 ? [{ label: 'report.other', text: exp3Text, value: exp3Sum }] : []),
+    { label: 'report.tripExpenses', value: tripExpSum },
+    { label: 'report.grossProfit', value: sum(rows.map((r) => r.profit)), tone: 'good' },
+  ];
+
   return {
     kind: 'vehicle',
     columns: [
       col('caseNo', 'fields.caseNo'), ...(showVehicle ? [col('vehicle', 'fields.vehicle')] : []),
       col('outwardDate', 'report.outwardDate', 'date'), col('returnDate', 'report.returnDate', 'date'),
-      col('weight', 'fields.weight'), col('station', 'report.station'), col('broker', 'fields.broker'),
+      col('weight', 'fields.weight'), col('station', 'report.outwardStation'), col('returnStation', 'report.returnStation'), col('broker', 'trip.outwardBroker'), col('returnBroker', 'trip.returnBroker'),
       col('market', 'trip.market', 'money'), col('returnFreight', 'trip.returnLoad', 'money'), col('returnCommission', 'report.returnCommission', 'money'),
-      col('litres', 'fields.litres'), col('diesel', 'expenseType.diesel', 'money'), col('oil', 'expenseType.oil', 'money'),
-      col('tripExp', 'report.tripExpenses', 'money'), col('profit', 'fields.profit', 'money'),
+      col('litres', 'fields.litres'),
+      col('exp1', 'expenseType.diesel', 'money', exp1Text),
+      col('exp2', 'expenseType.oil', 'money', exp2Text),
+      ...(hasExp3 ? [col('exp3', 'report.other', 'money', exp3Text)] : []),
+      col('tripExp', 'report.tripExpenses', 'money'),
+      col('profit', 'fields.profit', 'money'),
     ],
     rows,
     foot: {
       caseNo: 'report.footTotal', market: sum(rows.map((r) => r.market)), returnFreight: sum(rows.map((r) => r.returnFreight)),
       returnCommission: sum(rows.map((r) => r.returnCommission)), litres: litres ? String(litres) : null,
-      diesel: sum(rows.map((r) => r.diesel)), oil: sum(rows.map((r) => r.oil)), tripExp: sum(rows.map((r) => r.tripExp)), profit: sum(rows.map((r) => r.profit)),
+      exp1: exp1Sum, exp2: exp2Sum, ...(hasExp3 ? { exp3: exp3Sum } : {}),
+      tripExp: tripExpSum, profit: sum(rows.map((r) => r.profit)),
     },
-    totals: [
-      { label: 'report.totalFreight', value: sum(rows.map((r) => r.market + r.returnFreight)) },
-      { label: 'expenseType.diesel', value: sum(rows.map((r) => r.diesel)) },
-      { label: 'expenseType.oil', value: sum(rows.map((r) => r.oil)) },
-      { label: 'report.tripExpenses', value: sum(rows.map((r) => r.tripExp)) },
-      { label: 'report.grossProfit', value: sum(rows.map((r) => r.profit)), tone: 'good' },
-    ],
+    totals,
   };
 }
 
 /**
  * One truck's month, as on the company's sheet: the trips, then the trips' total profit, the
- * monthly costs from the Bill Book (salary, tyre, munshiyana, spare part and trolley rent always
- * listed, anything else under its own name) and the profit left, the bachat.
+ * monthly costs (editable custom rows on web, or fixed Bill Book / manual costs) and the bachat.
  */
 async function vehicleReport(db: Db, filter: ReportFilter): Promise<ReportResult> {
   const cycles = await listCycles(db, { vehicle: filter.vehicle, range: filter.range });
@@ -153,6 +194,32 @@ async function vehicleReport(db: Db, filter: ReportFilter): Promise<ReportResult
       others.set(found, (others.get(found) ?? 0) + l.amount);
     }
   }
+
+  const tripProfit = sum(sheet.rows.map((r) => Number(r.profit)));
+
+  if (filter.manualCostRows) {
+    const customTotals: ReportTotal[] = filter.manualCostRows
+      .filter((r) => r.label.trim() !== '')
+      .map((r) => {
+        const value = r.amount ?? 0;
+        const empty = Boolean(r.empty);
+        return { label: '', text: r.label.trim(), value: -value, tone: 'bad', cost: true, empty };
+      });
+    const extraTotals: ReportTotal[] = [...others.entries()].map(([text, value]) => ({
+      label: '', text, value: -value, tone: 'bad', cost: true,
+    }));
+    const costTotal = sum([...customTotals.map((x) => Math.abs(x.value)), ...extraTotals.map((x) => Math.abs(x.value))]);
+    return {
+      ...sheet,
+      totals: [
+        ...sheet.totals,
+        ...customTotals,
+        ...extraTotals,
+        { label: 'report.bachat', value: tripProfit - costTotal, tone: tripProfit - costTotal < 0 ? 'bad' : 'good' },
+      ],
+    };
+  }
+
   const manual = filter.manualCosts ?? {};
   const resolvedFixed = fixedCosts.map((c) => {
     const hasManual = Object.prototype.hasOwnProperty.call(manual, c.key);
@@ -162,7 +229,6 @@ async function vehicleReport(db: Db, filter: ReportFilter): Promise<ReportResult
     const empty = hasManual && mVal === null;
     return { key: c.key, value, empty };
   });
-  const tripProfit = sum(sheet.rows.map((r) => Number(r.profit)));
   const costTotal = sum([...resolvedFixed.map((x) => x.value), ...others.values()]);
   return {
     ...sheet,

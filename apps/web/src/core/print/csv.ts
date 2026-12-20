@@ -16,7 +16,7 @@ function cell(value: string | number | null): string {
 
 /** The BOM makes Excel read Urdu text correctly. */
 export function reportToCsv(report: ReportResult, t: Translate): string {
-  const header = report.columns.map((c) => cell(t(c.label))).join(',');
+  const header = report.columns.map((c) => cell(c.text ?? t(c.label))).join(',');
   const rows = report.rows.map((row) =>
     report.columns.map((c) => {
       const value = row[c.key];
