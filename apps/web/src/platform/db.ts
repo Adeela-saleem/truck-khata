@@ -88,21 +88,27 @@ const raw: RawDb = {
 };
 
 async function load() {
+  const key = activeDbKey();
   let bytes: Uint8Array | undefined;
   if (isRemoteEnabled() && getToken()) {
     try {
       const remote = await apiGetBytes('/api/db');
       if (remote) {
         bytes = remote;
-        await idbSet('db', activeDbKey(), remote);
+        await idbSet('db', key, remote);
       } else {
-        bytes = undefined;
+        // Recover local data if server is empty (e.g. Render free restart or first sync after key change).
+        bytes = (await idbGet<Uint8Array>('db', key)) ?? (await idbGet<Uint8Array>('db', KEY));
+        if (bytes) {
+          await idbSet('db', key, bytes);
+          await apiPutBytes('/api/db', bytes).catch(() => {});
+        }
       }
     } catch {
-      bytes = await idbGet<Uint8Array>('db', activeDbKey());
+      bytes = (await idbGet<Uint8Array>('db', key)) ?? (await idbGet<Uint8Array>('db', KEY));
     }
   } else {
-    bytes = await idbGet<Uint8Array>('db', activeDbKey());
+    bytes = (await idbGet<Uint8Array>('db', key)) ?? (await idbGet<Uint8Array>('db', KEY));
   }
   sqlite?.close();
   sqlite = bytes ? new SQL.Database(bytes) : new SQL.Database();
