@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { HandCoins, Plus, Trash2, TrendingUp } from 'lucide-react';
+import { FileBarChart2, HandCoins, Plus, Trash2, TrendingUp, Users } from 'lucide-react';
 import { monthRange, parseISODate, today } from '../../core/domain/dates';
 import { referenceKey } from '../../core/domain/keys';
 import { formatPKR, parseMoney } from '../../core/domain/money';
@@ -8,7 +8,7 @@ import type { PrintDocument } from '../../core/print/html';
 import { listBills } from '../../core/repo/bills';
 import { listCycles } from '../../core/repo/cases';
 import { listInsurance } from '../../core/repo/insurance';
-import { buildReport, type CustomMonthlyCost } from '../../core/repo/reports';
+import { buildReport, type CustomMonthlyCost, type ReportResult } from '../../core/repo/reports';
 import {
   addPartnerPayment,
   addPartnerProfitShare,
@@ -27,6 +27,8 @@ import { Page } from '../../ui/Page';
 import { PrintButton } from '../../ui/record';
 
 const box = 'h-10 rounded-[10px] border border-line bg-surface px-3 text-[13px] text-content outline-none focus:border-brand';
+
+type SplitRow = { id: string; name: string; pct: string };
 
 function loadSavedCosts(userId: string | undefined, month: string, count: number, vehicle: string): CustomMonthlyCost[] {
   try {
@@ -51,7 +53,7 @@ export default function PartnerShare() {
   const { user } = useAuth();
   const { confirm, toast } = useDialog();
   const location = useLocation();
-  const prefill = (location.state as { vehicle?: string; month?: string; monthCount?: number; netProfit?: number } | null) ?? null;
+  const prefill = (location.state as { vehicle?: string; month?: string; monthCount?: number } | null) ?? null;
 
   const [rev, setRev] = useState(0);
   const bump = () => setRev((x) => x + 1);
@@ -83,32 +85,46 @@ export default function PartnerShare() {
     return [...set].sort();
   }, []);
 
-  // Create ledger modal state
-  const [showNewLedger, setShowNewLedger] = useState(false);
-  const [nlName, setNlName] = useState('');
-  const [nlVehicle, setNlVehicle] = useState(prefill?.vehicle ?? '');
-  const [nlSplit, setNlSplit] = useState(50);
-  const [nlOpening, setNlOpening] = useState('');
-  const [nlNotes, setNlNotes] = useState('');
-
-  // Add profit period state (linked to Monthly Report)
+  // Live Report Period Filter (auto-pulls FULL report data!)
   const [periodMonth, setPeriodMonth] = useState(prefill?.month ?? today().slice(0, 7));
   const [periodCount, setPeriodCount] = useState(prefill?.monthCount ?? 1);
   const [periodVehicle, setPeriodVehicle] = useState(prefill?.vehicle ?? '');
-  const [splitPct, setSplitPct] = useState<number>(50);
-  const [profitOverride, setProfitOverride] = useState<string>('');
+  const [profitOverride, setProfitOverride] = useState('');
   const [profitNotes, setProfitNotes] = useState('');
 
-  useEffect(() => {
-    if (summary?.ledger) {
-      setSplitPct(summary.ledger.default_split);
-      if (!prefill?.vehicle && summary.ledger.vehicle) {
-        setPeriodVehicle(summary.ledger.vehicle);
-      }
-    }
-  }, [summary?.ledger?.id]);
+  // Multi-partner split calculator (supports 1, 2, 3, 4+ partners e.g. 50/50, 50/35/15, 100%)
+  const [splits, setSplits] = useState<SplitRow[]>([
+    { id: 'p1', name: 'Partner 1', pct: '50' },
+    { id: 'p2', name: 'Partner 2', pct: '50' },
+  ]);
 
-  // Pull live Net Profit from Monthly Vehicle Report
+  const setPresetSplit = (preset: '50-50' | '100' | '50-35-15') => {
+    if (preset === '50-50') {
+      setSplits([
+        { id: 'p1', name: 'Partner 1', pct: '50' },
+        { id: 'p2', name: 'Partner 2', pct: '50' },
+      ]);
+    } else if (preset === '100') {
+      setSplits([{ id: 'p1', name: 'Partner 1', pct: '100' }]);
+    } else {
+      setSplits([
+        { id: 'p1', name: 'Partner 1', pct: '50' },
+        { id: 'p2', name: 'Partner 2', pct: '35' },
+        { id: 'p3', name: 'Partner 3', pct: '15' },
+      ]);
+    }
+  };
+
+  const addSplitRow = () => {
+    setSplits((prev) => [...prev, { id: `p-${Date.now()}`, name: `Partner ${prev.length + 1}`, pct: '0' }]);
+  };
+  const updateSplit = (id: string, patch: Partial<Pick<SplitRow, 'name' | 'pct'>>) => {
+    setSplits((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  };
+  const removeSplit = (id: string) => {
+    setSplits((prev) => (prev.length > 1 ? prev.filter((s) => s.id !== id) : prev));
+  };
+
   const safeCount = Math.max(1, Math.min(24, Math.floor(periodCount || 1)));
   const startMonth = useMemo(() => {
     if (!periodMonth) return '';
@@ -122,21 +138,6 @@ export default function PartnerShare() {
     return { from: monthRange(`${startMonth}-01`).from, to: monthRange(`${periodMonth}-01`).to };
   }, [startMonth, periodMonth]);
 
-  const { data: pulledNet } = useData(async (d) => {
-    const manualCostRows = loadSavedCosts(user?.id, periodMonth, safeCount, periodVehicle);
-    const rep = await buildReport(d, 'vehicle', {
-      range: periodRange,
-      vehicle: periodVehicle.trim() || undefined,
-      manualCostRows,
-    });
-    const bachat = rep.totals.find((x) => x.label === 'report.bachat')?.value;
-    const gross = rep.totals.find((x) => x.label === 'report.grossProfit')?.value ?? 0;
-    return bachat !== undefined ? bachat : gross;
-  }, [periodRange.from, periodRange.to, periodVehicle, safeCount, periodMonth, user?.id, rev]);
-
-  const activeNetProfit = profitOverride.trim() !== '' ? (parseMoney(profitOverride) ?? 0) : (pulledNet ?? 0);
-  const calculatedShare = Math.round((activeNetProfit * Math.max(0, Math.min(100, splitPct))) / 100);
-
   const periodLabel = useMemo(() => {
     if (!periodMonth) return 'All';
     const endShort = parseISODate(`${periodMonth}-01`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
@@ -145,7 +146,35 @@ export default function PartnerShare() {
     return `${startShort} – ${endShort} (${safeCount} mo)`;
   }, [periodMonth, startMonth, safeCount]);
 
-  // Record payment state
+  // Pull FULL Monthly Report automatically!
+  const { data: liveReport } = useData<ReportResult>(async (d) => {
+    const manualCostRows = loadSavedCosts(user?.id, periodMonth, safeCount, periodVehicle);
+    return buildReport(d, 'vehicle', {
+      range: periodRange,
+      vehicle: periodVehicle.trim() || undefined,
+      manualCostRows,
+    });
+  }, [periodRange.from, periodRange.to, periodVehicle, safeCount, periodMonth, user?.id, rev]);
+
+  const grossProfit = liveReport?.totals.find((x) => x.label === 'report.grossProfit')?.value ?? 0;
+  const monthlyCosts = useMemo(() => {
+    if (!liveReport) return [];
+    return liveReport.totals.filter((x) => x.cost || x.label === '');
+  }, [liveReport]);
+  const bachatValue = liveReport?.totals.find((x) => x.label === 'report.bachat')?.value;
+  const autoNetProfit = bachatValue !== undefined ? bachatValue : grossProfit;
+  const activeNetProfit = profitOverride.trim() !== '' ? (parseMoney(profitOverride) ?? 0) : autoNetProfit;
+
+  const totalPct = splits.reduce((s, r) => s + (Number(r.pct) || 0), 0);
+
+  // New ledger form
+  const [showNewLedger, setShowNewLedger] = useState(false);
+  const [nlName, setNlName] = useState('');
+  const [nlVehicle, setNlVehicle] = useState(prefill?.vehicle ?? '');
+  const [nlSplit, setNlSplit] = useState(50);
+  const [nlOpening, setNlOpening] = useState('');
+
+  // Payment form
   const [payDate, setPayDate] = useState(today());
   const [payAmount, setPayAmount] = useState('');
   const [payNotes, setPayNotes] = useState('');
@@ -158,30 +187,54 @@ export default function PartnerShare() {
       vehicle: nlVehicle,
       defaultSplit: nlSplit,
       openingBalance: opening,
-      notes: nlNotes,
     });
     setSelectedId(created.id);
     setShowNewLedger(false);
     setNlName('');
     setNlOpening('');
-    setNlNotes('');
     toast.success('Partner ledger created');
     bump();
   };
 
-  const handleAddProfit = async () => {
-    if (!summary) return;
-    await addPartnerProfitShare(db, {
-      ledgerId: summary.ledger.id,
-      entryDate: today(),
-      periodLabel,
-      netProfit: activeNetProfit,
-      splitPct,
-      notes: profitNotes,
-    });
+  // Post all multi-partner splits directly to matching ledgers (creates ledger automatically if missing!)
+  const handlePostAllSplits = async () => {
+    const valid = splits.filter((s) => s.name.trim() && (Number(s.pct) || 0) > 0);
+    if (valid.length === 0) { toast.error('Add at least one partner with % > 0'); return; }
+
+    let currentLedgers = await listPartnerLedgers(db);
+    let lastId = selectedId;
+
+    for (const s of valid) {
+      const pct = Math.max(0, Math.min(100, Math.round(Number(s.pct) || 0)));
+      const targetName = s.name.trim();
+      let found = currentLedgers.find(
+        (l) => l.name.toLowerCase() === targetName.toLowerCase()
+          && referenceKey(l.vehicle) === referenceKey(periodVehicle),
+      );
+      if (!found) {
+        found = await createPartnerLedger(db, {
+          name: targetName,
+          vehicle: periodVehicle || undefined,
+          defaultSplit: pct,
+          openingBalance: 0,
+        });
+        currentLedgers = [found, ...currentLedgers];
+      }
+      await addPartnerProfitShare(db, {
+        ledgerId: found.id,
+        entryDate: today(),
+        periodLabel,
+        netProfit: activeNetProfit,
+        splitPct: pct,
+        notes: profitNotes || `Split: ${valid.map((x) => `${x.name} ${x.pct}%`).join(' / ')}`,
+      });
+      lastId = found.id;
+    }
+
+    setSelectedId(lastId);
     setProfitOverride('');
     setProfitNotes('');
-    toast.success('Profit share posted to ledger');
+    toast.success(`Posted ${valid.length} partner share(s) to ledger`);
     bump();
   };
 
@@ -216,7 +269,7 @@ export default function PartnerShare() {
     return {
       title: 'Partner Share Statement',
       aside: l?.vehicle ? `V# ${l.vehicle}` : undefined,
-      subtitle: l ? `${l.name}  |  Default Split: ${l.default_split}%  |  Opening Balance: ${formatPKR(l.opening_balance)}` : undefined,
+      subtitle: l ? `${l.name}  |  Opening Balance: ${formatPKR(l.opening_balance)}` : undefined,
       landscape: true,
       sections: [
         {
@@ -241,16 +294,177 @@ export default function PartnerShare() {
     };
   };
 
+  const reportCols = liveReport?.columns ?? [];
+  const reportRows = liveReport?.rows ?? [];
+
   return (
     <Page
       title="Partner Share"
-      subtitle="Ongoing multi-year profit split & payment ledger"
+      subtitle="Live report profit distribution & ongoing multi-year ledger"
       actions={<>
         {summary && <PrintButton build={buildPdf} />}
         <Btn tone="primary" icon={<Plus size={16} />} onClick={() => setShowNewLedger((v) => !v)}>New ledger</Btn>
       </>}
     >
       <div className="flex flex-col gap-5">
+        {/* 1. LIVE REPORT DATA (Auto-pulled from Monthly Report!) */}
+        <section className="card overflow-hidden">
+          <div className="px-5 py-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 font-semibold text-[15px] text-content">
+              <FileBarChart2 size={18} /> Report Data (Auto-Loaded)
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 text-[12px] text-content-muted">
+                Month
+                <input type="month" className={`${box} h-9`} value={periodMonth} onChange={(e) => setPeriodMonth(e.target.value)} />
+              </label>
+              <label className="inline-flex items-center gap-1.5 text-[12px] text-content-muted">
+                Months
+                <input type="number" min={1} max={24} className={`${box} h-9 w-16 text-center`} value={periodCount} onChange={(e) => setPeriodCount(Math.max(1, Math.min(24, Number(e.target.value) || 1)))} />
+              </label>
+              <label className="inline-flex items-center gap-1.5 text-[12px] text-content-muted">
+                Vehicle
+                <input className={`${box} h-9 w-32`} value={periodVehicle} list="share-vehicles" onChange={(e) => setPeriodVehicle(e.target.value.toUpperCase())} placeholder="All trucks" />
+                <datalist id="share-vehicles">{(knownVehicles ?? []).map((v) => <option key={v} value={v} />)}</datalist>
+              </label>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-[12.5px]">
+              <thead className="bg-surface-2 text-content-muted text-[11px] uppercase tracking-wide">
+                <tr>
+                  {reportCols.map((c) => (
+                    <th key={c.key} className={`px-3 py-2.5 font-semibold whitespace-nowrap ${c.type === 'money' ? 'text-end' : 'text-start'}`}>
+                      {c.text ?? c.key}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {reportRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={Math.max(1, reportCols.length)} className="px-4 py-6 text-center text-content-muted">
+                      No trips found for {periodLabel}{periodVehicle ? ` · V# ${periodVehicle}` : ''}.
+                    </td>
+                  </tr>
+                ) : reportRows.map((row, idx) => (
+                  <tr key={idx} className="border-t border-line/60 hover:bg-surface-2/40">
+                    {reportCols.map((c) => {
+                      const val = row[c.key];
+                      const display = c.type === 'money'
+                        ? formatPKR(Number(val ?? 0))
+                        : (val === null || val === undefined || val === '' ? '—' : String(val));
+                      return (
+                        <td key={c.key} className={`px-3 py-2 whitespace-nowrap ${c.type === 'money' ? 'text-end tabular-nums' : ''} ${c.key === 'profit' ? 'font-semibold text-content' : ''}`}>
+                          {display}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Summary strip: Trips Profit − Monthly Costs = Net Profit */}
+          <div className="px-5 py-3.5 bg-surface-2/70 border-t border-line flex flex-wrap items-center justify-between gap-3 text-[13px]">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="text-content-muted">Period: <strong className="text-content">{periodLabel}</strong></span>
+              <span className="text-content-muted">Trips Profit: <strong className="text-content">{formatPKR(grossProfit)}</strong></span>
+              {monthlyCosts.length > 0 && (
+                <span className="text-content-muted">
+                  Monthly Costs: <strong className="text-content">{formatPKR(monthlyCosts.reduce((s, c) => s + Math.abs(c.value), 0))}</strong>
+                </span>
+              )}
+            </div>
+            <div className="text-[15px] font-semibold text-content">
+              Net Profit for Split: <Money value={activeNetProfit} tone={activeNetProfit < 0 ? 'bad' : 'good'} className="ms-1 text-[17px]" />
+            </div>
+          </div>
+        </section>
+
+        {/* 2. MULTI-PARTNER PROFIT SPLIT CALCULATOR (50/50, 50/35/15, 100%, custom!) */}
+        <section className="card p-5 flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold text-[15px] text-content">
+              <Users size={18} /> Profit Distribution ({periodLabel})
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button type="button" onClick={() => setPresetSplit('50-50')} className="px-3 py-1.5 rounded-lg border border-line bg-surface-2 hover:bg-brand hover:text-black text-[12px] font-medium transition-colors">50 / 50</button>
+              <button type="button" onClick={() => setPresetSplit('50-35-15')} className="px-3 py-1.5 rounded-lg border border-line bg-surface-2 hover:bg-brand hover:text-black text-[12px] font-medium transition-colors">50 / 35 / 15</button>
+              <button type="button" onClick={() => setPresetSplit('100')} className="px-3 py-1.5 rounded-lg border border-line bg-surface-2 hover:bg-brand hover:text-black text-[12px] font-medium transition-colors">100% Single</button>
+              <button type="button" onClick={addSplitRow} className="px-3 py-1.5 rounded-lg border border-brand/50 text-[12px] font-medium inline-flex items-center gap-1 hover:bg-brand-soft">
+                <Plus size={13} /> Add Partner
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {splits.map((s) => {
+              const pct = Number(s.pct) || 0;
+              const shareRs = Math.round((activeNetProfit * pct) / 100);
+              return (
+                <div key={s.id} className="rounded-xl border border-line bg-surface-2/50 p-3 flex flex-col gap-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      className={`${box} h-9 flex-1`}
+                      value={s.name}
+                      onChange={(e) => updateSplit(s.id, { name: e.target.value })}
+                      placeholder="Partner name"
+                    />
+                    <div className="relative w-20">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        className={`${box} h-9 w-full pe-6 text-center tabular-nums`}
+                        value={s.pct}
+                        onChange={(e) => updateSplit(s.id, { pct: e.target.value })}
+                      />
+                      <span className="absolute end-2 top-1/2 -translate-y-1/2 text-[12px] text-content-muted">%</span>
+                    </div>
+                    {splits.length > 1 && (
+                      <button type="button" onClick={() => removeSplit(s.id)} className="text-content-subtle hover:text-bad p-1" aria-label="Remove partner">
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-baseline justify-between text-[13px]">
+                    <span className="text-content-muted">Share ({pct}%)</span>
+                    <span className="font-semibold text-[15px] text-content tabular-nums">{formatPKR(shareRs)}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-line/60">
+            <div className="flex flex-wrap items-center gap-3 text-[13px]">
+              <span className={`font-medium ${totalPct === 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                Total Split: {totalPct}% {totalPct === 100 ? '✓' : '(should be 100%)'}
+              </span>
+              <input
+                className={`${box} h-9 w-48`}
+                value={profitOverride}
+                onChange={(e) => setProfitOverride(e.target.value)}
+                placeholder={`Override Net (${autoNetProfit / 100})`}
+                inputMode="decimal"
+              />
+              <input
+                className={`${box} h-9 w-52`}
+                value={profitNotes}
+                onChange={(e) => setProfitNotes(e.target.value)}
+                placeholder="Notes (optional)"
+              />
+            </div>
+            <Btn tone="primary" icon={<TrendingUp size={15} />} onClick={handlePostAllSplits}>
+              Post all shares to ledger
+            </Btn>
+          </div>
+        </section>
+
+        {/* Optional create manual ledger form */}
         {showNewLedger && (
           <section className="card p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
             <label className="flex flex-col gap-1 text-[12px] text-content-muted">
@@ -260,17 +474,10 @@ export default function PartnerShare() {
             <label className="flex flex-col gap-1 text-[12px] text-content-muted">
               Vehicle # (optional)
               <input className={box} value={nlVehicle} list="share-vehicles" onChange={(e) => setNlVehicle(e.target.value.toUpperCase())} placeholder="e.g. SAC-2888" />
-              <datalist id="share-vehicles">{(knownVehicles ?? []).map((v) => <option key={v} value={v} />)}</datalist>
             </label>
             <label className="flex flex-col gap-1 text-[12px] text-content-muted">
-              Default Split
-              <select className={box} value={nlSplit} onChange={(e) => setNlSplit(Number(e.target.value))}>
-                <option value={50}>50 / 50 Split (50%)</option>
-                <option value={100}>All Partner (100%)</option>
-                <option value={60}>60% Partner</option>
-                <option value={70}>70% Partner</option>
-                <option value={40}>40% Partner</option>
-              </select>
+              Default Split %
+              <input type="number" min={0} max={100} className={box} value={nlSplit} onChange={(e) => setNlSplit(Number(e.target.value) || 0)} />
             </label>
             <label className="flex flex-col gap-1 text-[12px] text-content-muted">
               Opening Balance (Rs)
@@ -283,20 +490,11 @@ export default function PartnerShare() {
           </section>
         )}
 
-        {(!ledgers || ledgers.length === 0) ? (
-          <section className="card p-10 text-center">
-            <h2 className="text-[16px] font-semibold text-content">No partner ledger yet</h2>
-            <p className="mt-1 text-[13px] text-content-muted max-w-md mx-auto">
-              Create an ongoing ledger to track 50/50 or 100% profit splits, payments made, and remaining balance carried forward across months and years.
-            </p>
-            <div className="mt-4">
-              <Btn tone="primary" icon={<Plus size={16} />} onClick={() => setShowNewLedger(true)}>Create first ledger</Btn>
-            </div>
-          </section>
-        ) : (
+        {/* 3. ONGOING LEDGERS & PAYMENT HISTORY (Year-over-year carry forward) */}
+        {ledgers && ledgers.length > 0 && (
           <>
-            {/* Ledger selector */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-[12px] font-medium text-content-muted me-1">Saved Ledgers:</span>
               {ledgers.map((l) => (
                 <button
                   key={l.id}
@@ -327,7 +525,6 @@ export default function PartnerShare() {
 
             {summary && (
               <>
-                {/* Running totals */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="card p-4">
                     <p className="text-[12px] text-content-muted">Total Net Profit</p>
@@ -348,81 +545,30 @@ export default function PartnerShare() {
                   </div>
                 </div>
 
-                {/* Two side-by-side action cards */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  {/* Card A: Add Profit Share Period (linked to Monthly Report) */}
-                  <section className="card p-5 flex flex-col gap-3">
-                    <div className="flex items-center gap-2 font-semibold text-[15px] text-content">
-                      <TrendingUp size={17} /> Post Profit Period (from Reports)
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <label className="flex flex-col gap-1 text-[12px] text-content-muted">
-                        End Month
-                        <input type="month" className={box} value={periodMonth} onChange={(e) => setPeriodMonth(e.target.value)} />
-                      </label>
-                      <label className="flex flex-col gap-1 text-[12px] text-content-muted">
-                        Months
-                        <input type="number" min={1} max={24} className={`${box} text-center`} value={periodCount} onChange={(e) => setPeriodCount(Math.max(1, Math.min(24, Number(e.target.value) || 1)))} />
-                      </label>
-                      <label className="flex flex-col gap-1 text-[12px] text-content-muted">
-                        Vehicle #
-                        <input className={box} value={periodVehicle} list="share-vehicles" onChange={(e) => setPeriodVehicle(e.target.value.toUpperCase())} placeholder="All" />
-                      </label>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <label className="flex flex-col gap-1 text-[12px] text-content-muted">
-                        Net Profit from Report (editable)
-                        <input className={box} value={profitOverride} onChange={(e) => setProfitOverride(e.target.value)} placeholder={String((pulledNet ?? 0) / 100)} inputMode="decimal" />
-                        <span className="text-[11px] text-content-subtle">Report auto-value: {formatPKR(pulledNet ?? 0)} ({periodLabel})</span>
-                      </label>
-                      <div className="flex flex-col gap-1 text-[12px] text-content-muted">
-                        Split Option
-                        <div className="flex gap-1.5">
-                          <button type="button" onClick={() => setSplitPct(50)} className={`flex-1 h-10 rounded-[10px] border text-[12px] font-medium ${splitPct === 50 ? 'bg-brand text-black border-brand' : 'border-line bg-surface'}`}>50/50</button>
-                          <button type="button" onClick={() => setSplitPct(100)} className={`flex-1 h-10 rounded-[10px] border text-[12px] font-medium ${splitPct === 100 ? 'bg-brand text-black border-brand' : 'border-line bg-surface'}`}>100%</button>
-                          <input type="number" min={0} max={100} value={splitPct} onChange={(e) => setSplitPct(Math.max(0, Math.min(100, Number(e.target.value) || 0)))} className={`${box} w-16 text-center`} title="Custom %" />
-                        </div>
-                      </div>
-                    </div>
-                    <input className={box} value={profitNotes} onChange={(e) => setProfitNotes(e.target.value)} placeholder="Notes (optional)" />
-                    <div className="flex items-center justify-between pt-1">
-                      <div className="text-[13px] text-content-muted">
-                        Partner Share ({splitPct}%): <strong className="text-content ms-1">{formatPKR(calculatedShare)}</strong>
-                      </div>
-                      <Btn tone="primary" onClick={handleAddProfit}>Post to ledger</Btn>
-                    </div>
-                  </section>
+                {/* Record payment card */}
+                <section className="card p-5 flex flex-wrap items-end gap-3">
+                  <div className="flex items-center gap-2 font-semibold text-[14px] text-content w-full">
+                    <HandCoins size={16} /> Record Payment Paid to {summary.ledger.name}
+                  </div>
+                  <label className="flex flex-col gap-1 text-[12px] text-content-muted">
+                    Payment Date
+                    <input type="date" className={box} value={payDate} onChange={(e) => setPayDate(e.target.value)} />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[12px] text-content-muted">
+                    Amount Paid (Rs)
+                    <input className={box} value={payAmount} onChange={(e) => setPayAmount(e.target.value)} placeholder="0" inputMode="decimal" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[12px] text-content-muted flex-1 min-w-[180px]">
+                    Notes / Reference
+                    <input className={box} value={payNotes} onChange={(e) => setPayNotes(e.target.value)} placeholder="e.g. Cash, Bank transfer" />
+                  </label>
+                  <Btn tone="primary" onClick={handleAddPayment}>Save payment</Btn>
+                </section>
 
-                  {/* Card B: Record Payment Made */}
-                  <section className="card p-5 flex flex-col gap-3">
-                    <div className="flex items-center gap-2 font-semibold text-[15px] text-content">
-                      <HandCoins size={17} /> Record Payment Paid to Partner
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <label className="flex flex-col gap-1 text-[12px] text-content-muted">
-                        Payment Date
-                        <input type="date" className={box} value={payDate} onChange={(e) => setPayDate(e.target.value)} />
-                      </label>
-                      <label className="flex flex-col gap-1 text-[12px] text-content-muted">
-                        Amount Paid (Rs)
-                        <input className={box} value={payAmount} onChange={(e) => setPayAmount(e.target.value)} placeholder="0" inputMode="decimal" />
-                      </label>
-                    </div>
-                    <label className="flex flex-col gap-1 text-[12px] text-content-muted">
-                      Notes / Reference (optional)
-                      <input className={box} value={payNotes} onChange={(e) => setPayNotes(e.target.value)} placeholder="e.g. Cash, Bank transfer, JazzCash" />
-                    </label>
-                    <div className="mt-auto flex items-center justify-between pt-1">
-                      <span className="text-[12px] text-content-subtle">Auto-deducts from Remaining Balance</span>
-                      <Btn tone="primary" onClick={handleAddPayment}>Save payment</Btn>
-                    </div>
-                  </section>
-                </div>
-
-                {/* Running ledger table */}
+                {/* Ledger History */}
                 <section className="card overflow-hidden">
                   <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
-                    <h2 className="font-semibold text-[14px] text-content">Ongoing Ledger History ({summary.entries.length})</h2>
+                    <h2 className="font-semibold text-[14px] text-content">{summary.ledger.name} — Ongoing Ledger History ({summary.entries.length})</h2>
                     <span className="text-[12px] text-content-muted">Opening: {formatPKR(summary.ledger.opening_balance)}</span>
                   </div>
                   <div className="overflow-x-auto">
@@ -442,7 +588,7 @@ export default function PartnerShare() {
                       </thead>
                       <tbody>
                         {summary.entries.length === 0 ? (
-                          <tr><td colSpan={9} className="px-4 py-8 text-center text-content-muted">No entries yet. Post a profit period or record a payment above.</td></tr>
+                          <tr><td colSpan={9} className="px-4 py-8 text-center text-content-muted">No entries yet. Click "Post all shares to ledger" or record a payment above.</td></tr>
                         ) : summary.entries.map((e) => (
                           <tr key={e.id} className="border-t border-line/60 hover:bg-surface-2/50">
                             <td className="px-4 py-2.5 whitespace-nowrap tabular-nums">{e.entry_date}</td>
