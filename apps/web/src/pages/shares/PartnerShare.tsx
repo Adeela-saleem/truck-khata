@@ -229,7 +229,10 @@ export default function PartnerShare() {
   const [payAmount, setPayAmount] = useState('');
   const [payNotes, setPayNotes] = useState('');
   useEffect(() => {
-    if (!payPartner && partnerNames.length > 0) setPayPartner(partnerNames[0]);
+    if (partnerNames.length === 0) return;
+    if (!payPartner || !partnerNames.some((n) => n.toLowerCase() === payPartner.toLowerCase())) {
+      setPayPartner(partnerNames[0]);
+    }
   }, [partnerNames, payPartner]);
 
   // Per-partner PDF filter
@@ -355,7 +358,9 @@ export default function PartnerShare() {
     const amt = parseMoney(payAmount);
     if (!amt || amt <= 0) { toast.error('Enter a valid payment amount'); return; }
     const ledger = await ensureUnifiedLedger();
-    const who = (payPartner || partnerNames[0] || 'Partner').trim();
+    const validSelected = partnerNames.find((n) => n.toLowerCase() === payPartner.trim().toLowerCase());
+    const who = (validSelected || partnerNames[0] || '').trim();
+    if (!who) { toast.error('Add a partner name first'); return; }
     const fullNote = [payNotes.trim(), `Paid to: ${who}`].filter(Boolean).join(' · ');
     await addPartnerPayment(db, {
       ledgerId: ledger.id,
@@ -421,17 +426,29 @@ export default function PartnerShare() {
     return [...map.values()];
   }, [summary?.entries, activePartnerKeySet]);
 
-  // Cards to show: active partners + former partners who still have an unsettled balance (!== 0)
-  const partnerTotals = useMemo(
-    () => allPartnerTotals.filter((p) => p.isActive || p.remaining !== 0),
-    [allPartnerTotals],
-  );
-
   // Former partners who left the active split but still have an unsettled balance (reminder in Distribution box!)
   const unsettledFormerPartners = useMemo(
     () => allPartnerTotals.filter((p) => !p.isActive && p.remaining !== 0),
     [allPartnerTotals],
   );
+
+  // Quick lookup for live ledger stats by partner name
+  const partnerStatsMap = useMemo(() => {
+    const m = new Map<string, { share: number; paid: number; remaining: number }>();
+    for (const t of allPartnerTotals) {
+      m.set(t.name.trim().toLowerCase(), { share: t.share, paid: t.paid, remaining: t.remaining });
+    }
+    return m;
+  }, [allPartnerTotals]);
+
+  const currentPeriodPosted = useMemo(() => {
+    const target = periodLabel.trim().toLowerCase();
+    return (summary?.entries ?? []).some((e) => {
+      if (e.kind !== 'profit_share') return false;
+      const parsed = parseEntryPartner(e);
+      return parsed.label.toLowerCase() === target || (e.period_label ?? '').trim().toLowerCase() === target;
+    });
+  }, [summary?.entries, periodLabel]);
 
   // Per-partner running balance for each row in the unified ledger (prevents partner overlap!)
   const entriesWithPartnerBalance = useMemo(() => {
@@ -687,6 +704,19 @@ export default function PartnerShare() {
                     <span className="text-content-muted">Share ({pct}%)</span>
                     <span className="font-semibold text-[15px] text-content tabular-nums">{formatPKR(shareRs)}</span>
                   </div>
+                  {(() => {
+                    const st = partnerStatsMap.get(s.name.trim().toLowerCase());
+                    if (!st || (st.share === 0 && st.paid === 0)) return null;
+                    const showRemaining = st.share > 0 ? st.remaining : (shareRs - st.paid);
+                    return (
+                      <div className="flex items-center justify-between text-[12px] pt-1.5 border-t border-line/60">
+                        <span className="text-content-muted">Paid: <strong className="text-emerald-600 dark:text-emerald-400 tabular-nums">{formatPKR(st.paid)}</strong></span>
+                        <span className="text-content-muted">
+                          Remaining: <strong className={`tabular-nums ${showRemaining > 0 ? 'text-bad' : 'text-emerald-600 dark:text-emerald-400'}`}>{formatPKR(showRemaining)}</strong>
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
@@ -735,40 +765,19 @@ export default function PartnerShare() {
           </div>
         </section>
 
-        {/* 3. PER-PARTNER SUMMARY CARDS (from the ONE unified vehicle ledger!) */}
-        {partnerTotals.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {partnerTotals.map((p) => (
-              <div key={p.name} className="card p-4 flex flex-col gap-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-[14px] text-content inline-flex items-center gap-1.5">
-                    {p.name}
-                    {!p.isActive && (
-                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                        Former
-                      </span>
-                    )}
-                  </span>
-                  <span className="text-[11px] text-content-muted">{hasVehicle ? `V# ${periodVehicle}` : activeLedger?.name}</span>
-                </div>
-                <div className="flex justify-between text-[12px] text-content-muted">
-                  <span>Total Share</span><span className="tabular-nums text-content">{formatPKR(p.share)}</span>
-                </div>
-                <div className="flex justify-between text-[12px] text-content-muted">
-                  <span>Total Paid</span><span className="tabular-nums text-emerald-600 dark:text-emerald-400">{formatPKR(p.paid)}</span>
-                </div>
-                <div className="flex justify-between text-[13px] font-semibold pt-1 border-t border-line/60">
-                  <span>Remaining</span><Money value={p.remaining} tone={p.remaining > 0 ? 'bad' : 'good'} />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+
 
         {/* 4. RECORD PAYMENT PAID (with Partner dropdown!) */}
         <section id="partner-payment-box" className="card p-5 flex flex-wrap items-end gap-3">
-          <div className="flex items-center gap-2 font-semibold text-[14px] text-content w-full">
-            <HandCoins size={16} /> Record Payment Paid {hasVehicle ? `· V# ${periodVehicle}` : ''}
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+            <div className="flex items-center gap-2 font-semibold text-[14px] text-content">
+              <HandCoins size={16} /> Record Payment Paid {hasVehicle ? `· V# ${periodVehicle}` : ''}
+            </div>
+            {!currentPeriodPosted && (
+              <span className="text-[11.5px] text-amber-700 dark:text-amber-300">
+                Tip: Click <strong>Post all shares to ledger</strong> above so payments subtract from the posted share.
+              </span>
+            )}
           </div>
           <label className="flex flex-col gap-1 text-[12px] text-content-muted min-w-[160px]">
             Partner
