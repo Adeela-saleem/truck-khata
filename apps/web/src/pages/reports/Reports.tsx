@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { FileSpreadsheet, Plus, Save, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { FileSpreadsheet, Handshake, Plus, Save, Trash2 } from 'lucide-react';
 import { sum } from '../../core/domain/calc';
 import { monthRange, parseISODate, today } from '../../core/domain/dates';
 import { referenceKey } from '../../core/domain/keys';
@@ -78,6 +79,7 @@ async function knownVehicles(db: Db): Promise<string[]> {
 
 export default function Reports() {
   const { t, lang } = useApp();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { toast } = useDialog();
   const listId = useId();
@@ -167,6 +169,7 @@ export default function Reports() {
       actions={<>
         <PrintButton build={() => reportToDocument(shown ?? { kind, columns: [], rows: [], totals: [] }, title, period, t, { vehicle: applied.vehicle, monthLabel: shortMonth })} />
         <Btn icon={<FileSpreadsheet size={16} />} disabled={!shown} onClick={() => shown && downloadCsv(shown, `${kind}-report`, t)}>{t('web.excel')}</Btn>
+        {vehicleKind && <Btn icon={<Handshake size={16} />} onClick={() => navigate('/shares', { state: { vehicle: applied.vehicle ?? '', month, monthCount: safeCount } })}>Partner Share</Btn>}
       </>}
       bar={<>
         <div className="max-w-full overflow-x-auto scroll-thin [&>div]:flex-nowrap [&_button]:whitespace-nowrap">

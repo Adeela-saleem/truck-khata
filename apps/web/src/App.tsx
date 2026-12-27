@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { BarChart3, BookOpenText, LayoutGrid, Receipt, Settings, ShieldCheck, Trash2, Truck, UserRound, Users } from 'lucide-react';
+import { BarChart3, BookOpenText, Handshake, LayoutGrid, Receipt, Settings, ShieldCheck, Trash2, Truck, UserRound, Users } from 'lucide-react';
 import { Toaster } from './components/shared/Toast';
 import { AppProvider, useApp, useData } from './app/context';
 import { DialogHost } from './app/dialog';
@@ -28,6 +28,7 @@ const InsuranceList = lazy(() => import('./pages/insurance/InsuranceList'));
 const InsuranceForm = lazy(() => import('./pages/insurance/InsuranceForm'));
 const InsuranceDetail = lazy(() => import('./pages/insurance/InsuranceDetail'));
 const Reports = lazy(() => import('./pages/reports/Reports'));
+const PartnerShare = lazy(() => import('./pages/shares/PartnerShare'));
 const SearchPage = lazy(() => import('./pages/SearchPage'));
 const RecycleBin = lazy(() => import('./pages/settings/RecycleBin'));
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage'));
@@ -72,6 +73,7 @@ function AppFrame() {
       items: [
         { to: '/', label: t('web.dashboard'), Icon: LayoutGrid },
         { to: '/reports', label: t('modules.reports'), Icon: BarChart3 },
+        { to: '/shares', label: 'Partner Share', Icon: Handshake },
       ],
     },
     {
@@ -120,6 +122,7 @@ function AppFrame() {
               <Route path="/insurance/:id" element={<InsuranceDetail />} />
               <Route path="/insurance/:id/edit" element={<InsuranceForm />} />
               <Route path="/reports" element={<Reports />} />
+              <Route path="/shares" element={<PartnerShare />} />
               <Route path="/search" element={<SearchPage />} />
               <Route path="/bin" element={<RecycleBin />} />
               <Route path="/settings" element={<SettingsPage />} />

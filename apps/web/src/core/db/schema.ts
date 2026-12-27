@@ -91,6 +91,31 @@ const migrations: string[] = [
   `
   ALTER TABLE ada_entries ADD COLUMN notes TEXT;
   `,
+  `
+  CREATE TABLE IF NOT EXISTS partner_ledgers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    vehicle TEXT,
+    default_split INTEGER NOT NULL DEFAULT 50,
+    opening_balance INTEGER NOT NULL DEFAULT 0,
+    notes TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS partner_entries (
+    id TEXT PRIMARY KEY,
+    ledger_id TEXT NOT NULL REFERENCES partner_ledgers(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    entry_date TEXT NOT NULL,
+    period_label TEXT,
+    net_profit INTEGER NOT NULL DEFAULT 0,
+    split_pct INTEGER NOT NULL DEFAULT 50,
+    share_amount INTEGER NOT NULL DEFAULT 0,
+    paid_amount INTEGER NOT NULL DEFAULT 0,
+    notes TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS partner_entries_ledger ON partner_entries(ledger_id);
+  `,
 ];
 
 export async function migrate(db: Db): Promise<void> {
@@ -107,7 +132,7 @@ export async function migrate(db: Db): Promise<void> {
 
 export const userTables = [
   'settings', 'parties', 'cases', 'ada_entries', 'ada_receipts', 'party_adjustments',
-  'trip_legs', 'expenses', 'bills', 'bill_lines', 'insurance', 'change_log',
+  'trip_legs', 'expenses', 'bills', 'bill_lines', 'insurance', 'change_log', 'partner_ledgers', 'partner_entries',
 ] as const;
 
 export const schemaVersion = migrations.length;
