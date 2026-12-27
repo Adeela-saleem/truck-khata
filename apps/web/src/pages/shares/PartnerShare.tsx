@@ -382,6 +382,19 @@ export default function PartnerShare() {
     return [...map.values()].map((p) => ({ ...p, remaining: p.share - p.paid }));
   }, [summary?.entries]);
 
+  // Per-partner running balance for each row in the unified ledger (prevents partner overlap!)
+  const entriesWithPartnerBalance = useMemo(() => {
+    const runningByPartner = new Map<string, number>();
+    return (summary?.entries ?? []).map((e) => {
+      const { partner } = parseEntryPartner(e);
+      const key = (partner || '__legacy__').trim().toLowerCase();
+      const prev = runningByPartner.get(key) ?? 0;
+      const next = prev + e.share_amount - e.paid_amount;
+      runningByPartner.set(key, next);
+      return { ...e, partner_running_balance: next };
+    });
+  }, [summary?.entries]);
+
   // Build Complete Professional PDF (all partners OR specific selected partner!)
   const buildPdfFor = (targetPartner: string): PrintDocument => {
     const isSingle = targetPartner !== '__ALL__';
@@ -404,16 +417,19 @@ export default function PartnerShare() {
       return parseEntryPartner(e).partner.toLowerCase() === targetPartner.toLowerCase();
     });
 
-    let run = isSingle ? 0 : (hasVehicle || l?.vehicle ? 0 : (l?.opening_balance ?? 0));
+    const runningByPartner = new Map<string, number>();
     let sumShare = 0;
     let sumPaid = 0;
     let sumNet = 0;
     const ledgerRows = filtered.map((e) => {
-      run = run + e.share_amount - e.paid_amount;
+      const parsed = parseEntryPartner(e);
+      const pKey = (parsed.partner || '__legacy__').trim().toLowerCase();
+      const prevRun = runningByPartner.get(pKey) ?? 0;
+      const nextRun = prevRun + e.share_amount - e.paid_amount;
+      runningByPartner.set(pKey, nextRun);
       sumShare += e.share_amount;
       sumPaid += e.paid_amount;
       sumNet += e.net_profit;
-      const parsed = parseEntryPartner(e);
       return [
         e.entry_date,
         parsed.partner || '—',
@@ -422,10 +438,12 @@ export default function PartnerShare() {
         e.kind === 'payment' ? '—' : `${e.split_pct}%`,
         e.share_amount ? formatPKR(e.share_amount) : '—',
         e.paid_amount ? formatPKR(e.paid_amount) : '—',
-        formatPKR(run),
+        formatPKR(nextRun),
         e.notes ?? '—',
       ];
     });
+    const opening = isSingle ? 0 : (hasVehicle || l?.vehicle ? 0 : (l?.opening_balance ?? 0));
+    const finalBalance = opening + sumShare - sumPaid;
 
     const costSummaryRows: [string, string][] = [
       ['Trips Net Profit', formatPKR(grossProfit)],
@@ -467,7 +485,7 @@ export default function PartnerShare() {
           ['Net Profit (After Costs)', formatPKR(activeNetProfit)],
           ['Total Share', formatPKR(sumShare)],
           ['Total Paid', formatPKR(sumPaid)],
-          ['Remaining Balance', formatPKR(run)],
+          ['Remaining Balance', formatPKR(finalBalance)],
         ],
         note: 'Remaining Balance = Total Share − Total Paid',
       },
@@ -726,7 +744,7 @@ export default function PartnerShare() {
               <tbody>
                 {(!summary || summary.entries.length === 0) ? (
                   <tr><td colSpan={10} className="px-4 py-8 text-center text-content-muted">No entries yet. Click "Post all shares to ledger" or record a payment above.</td></tr>
-                ) : summary.entries.map((e) => {
+                ) : entriesWithPartnerBalance.map((e) => {
                   const parsed = parseEntryPartner(e);
                   const isEditing = editingId === e.id;
                   if (isEditing) {
@@ -762,7 +780,7 @@ export default function PartnerShare() {
                       <td className="px-3 py-2.5 text-center tabular-nums">{e.kind === 'payment' ? '—' : `${e.split_pct}%`}</td>
                       <td className="px-3 py-2.5 text-end tabular-nums font-medium">{e.share_amount ? formatPKR(e.share_amount) : '—'}</td>
                       <td className="px-3 py-2.5 text-end tabular-nums text-emerald-600 dark:text-emerald-400 font-medium">{e.paid_amount ? formatPKR(e.paid_amount) : '—'}</td>
-                      <td className="px-3 py-2.5 text-end tabular-nums font-semibold">{formatPKR(e.running_balance)}</td>
+                      <td className={`px-3 py-2.5 text-end tabular-nums font-semibold ${e.partner_running_balance > 0 ? 'text-bad' : 'text-emerald-600 dark:text-emerald-400'}`}>{formatPKR(e.partner_running_balance)}</td>
                       <td className="px-3 py-2.5 text-content-muted">{e.notes ?? '—'}</td>
                       <td className="px-3 py-2.5 text-end whitespace-nowrap">
                         <button type="button" aria-label="Edit entry" onClick={() => startEdit(e)} className="text-content-subtle hover:text-content p-1"><Pencil size={14} /></button>
