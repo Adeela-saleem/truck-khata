@@ -115,14 +115,25 @@ export default function PartnerShare() {
     }
   };
 
+  const rebalanceEvenly = (rows: SplitRow[]): SplitRow[] => {
+    const n = rows.length;
+    if (n === 0) return rows;
+    const base = Math.floor(100 / n);
+    let rem = 100 - base * n;
+    return rows.map((r) => {
+      const share = base + (rem > 0 ? 1 : 0);
+      if (rem > 0) rem -= 1;
+      return { ...r, pct: String(share) };
+    });
+  };
   const addSplitRow = () => {
-    setSplits((prev) => [...prev, { id: `p-${Date.now()}`, name: `Partner ${prev.length + 1}`, pct: '0' }]);
+    setSplits((prev) => rebalanceEvenly([...prev, { id: `p-${Date.now()}`, name: `Partner ${prev.length + 1}`, pct: '0' }]));
   };
   const updateSplit = (id: string, patch: Partial<Pick<SplitRow, 'name' | 'pct'>>) => {
     setSplits((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   };
   const removeSplit = (id: string) => {
-    setSplits((prev) => (prev.length > 1 ? prev.filter((s) => s.id !== id) : prev));
+    setSplits((prev) => (prev.length > 1 ? rebalanceEvenly(prev.filter((s) => s.id !== id)) : prev));
   };
 
   const safeCount = Math.max(1, Math.min(24, Math.floor(periodCount || 1)));
@@ -256,7 +267,21 @@ export default function PartnerShare() {
 
   const buildPdf = (): PrintDocument => {
     const l = summary?.ledger;
-    const rows = (summary?.entries ?? []).map((e) => [
+    const repCols = liveReport?.columns ?? [];
+    const repRows = (liveReport?.rows ?? []).map((row) => repCols.map((c) => {
+      const val = row[c.key];
+      if (c.type === 'money') return formatPKR(Number(val ?? 0));
+      return val === null || val === undefined || val === '' ? '—' : String(val);
+    }));
+    const repNum = repCols.flatMap((c, i) => (c.type === 'money' ? [i] : []));
+
+    const splitRows = splits.map((s) => {
+      const pct = Number(s.pct) || 0;
+      const amt = Math.round((activeNetProfit * pct) / 100);
+      return [s.name.trim() || 'Partner', `${pct}%`, formatPKR(amt)];
+    });
+
+    const ledgerRows = (summary?.entries ?? []).map((e) => [
       e.entry_date,
       e.kind === 'payment' ? 'Payment Paid' : (e.period_label ?? 'Profit Share'),
       e.kind === 'payment' ? '—' : formatPKR(e.net_profit),
@@ -266,31 +291,65 @@ export default function PartnerShare() {
       formatPKR(e.running_balance),
       e.notes ?? '—',
     ]);
+
+    const costSummaryRows: [string, string][] = [
+      ['Trips Net Profit', formatPKR(grossProfit)],
+      ...monthlyCosts.map((c): [string, string] => [c.text ?? c.label, c.empty ? '—' : formatPKR(Math.abs(c.value))]),
+      ['Net Profit for Split', formatPKR(activeNetProfit)],
+    ];
+
+    const sections: PrintDocument['sections'] = [
+      {
+        type: 'table',
+        title: `1. Trip Report (${periodLabel}${periodVehicle ? ` · V# ${periodVehicle}` : ''})`,
+        head: repCols.map((c) => c.text ?? c.key),
+        rows: repRows.length ? repRows : [repCols.map((_, i) => (i === 0 ? 'No trips in this period' : ''))],
+        numeric: repNum,
+      },
+      {
+        type: 'totals',
+        title: '2. Report Net Profit Summary',
+        compact: true,
+        totals: costSummaryRows,
+      },
+      {
+        type: 'table',
+        title: `3. Profit Distribution (${periodLabel})`,
+        head: ['Partner Name', 'Share %', 'Share Amount'],
+        rows: splitRows,
+        numeric: [1, 2],
+      },
+    ];
+
+    if (summary && l) {
+      sections.push({
+        type: 'table',
+        title: `4. Ongoing Ledger History — ${l.name}`,
+        head: ['Date', 'Period / Entry', 'Net Profit', 'Split', 'Partner Share', 'Paid', 'Remaining', 'Notes'],
+        rows: ledgerRows.length ? ledgerRows : [['—', 'No entries yet', '—', '—', '—', '—', formatPKR(l.opening_balance), '—']],
+        numeric: [2, 3, 4, 5, 6],
+      });
+      sections.push({
+        type: 'totals',
+        title: `5. Final Settlement — ${l.name}`,
+        compact: true,
+        totals: [
+          ['Opening Balance', formatPKR(l.opening_balance)],
+          ['Total Net Profit', formatPKR(summary.total_net_profit)],
+          ['Total Partner Share', formatPKR(summary.total_share)],
+          ['Total Paid', formatPKR(summary.total_paid)],
+          ['Remaining Balance', formatPKR(summary.remaining_balance)],
+        ],
+        note: 'Remaining Balance = Opening Balance + Total Partner Share − Total Paid',
+      });
+    }
+
     return {
-      title: 'Partner Share Statement',
-      aside: l?.vehicle ? `V# ${l.vehicle}` : undefined,
-      subtitle: l ? `${l.name}  |  Opening Balance: ${formatPKR(l.opening_balance)}` : undefined,
+      title: 'Complete Partner Share Report',
+      aside: (l?.vehicle || periodVehicle) ? `V# ${l?.vehicle || periodVehicle}` : undefined,
+      subtitle: [periodLabel, l ? `Partner: ${l.name}` : undefined].filter(Boolean).join('  |  '),
       landscape: true,
-      sections: [
-        {
-          type: 'table',
-          head: ['Date', 'Period / Entry', 'Net Profit', 'Split', 'Partner Share', 'Paid', 'Remaining', 'Notes'],
-          rows,
-          numeric: [2, 3, 4, 5, 6],
-        },
-        {
-          type: 'totals',
-          compact: true,
-          totals: [
-            ['Opening Balance', formatPKR(l?.opening_balance ?? 0)],
-            ['Total Net Profit', formatPKR(summary?.total_net_profit ?? 0)],
-            ['Total Partner Share', formatPKR(summary?.total_share ?? 0)],
-            ['Total Paid', formatPKR(summary?.total_paid ?? 0)],
-            ['Remaining Balance', formatPKR(summary?.remaining_balance ?? 0)],
-          ],
-          note: 'Remaining Balance = Opening Balance + Total Partner Share − Total Paid',
-        },
-      ],
+      sections,
     };
   };
 
@@ -302,7 +361,7 @@ export default function PartnerShare() {
       title="Partner Share"
       subtitle="Live report profit distribution & ongoing multi-year ledger"
       actions={<>
-        {summary && <PrintButton build={buildPdf} />}
+        <PrintButton build={buildPdf} label="Download Complete PDF" />
         <Btn tone="primary" icon={<Plus size={16} />} onClick={() => setShowNewLedger((v) => !v)}>New ledger</Btn>
       </>}
     >
