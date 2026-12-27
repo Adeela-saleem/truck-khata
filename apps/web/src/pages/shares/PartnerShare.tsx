@@ -60,16 +60,7 @@ export default function PartnerShare() {
 
   const { data: ledgers } = useData((d) => listPartnerLedgers(d), [rev]);
   const [selectedId, setSelectedId] = useState<string>('');
-  useEffect(() => {
-    if (!selectedId && ledgers && ledgers.length > 0) {
-      if (prefill?.vehicle) {
-        const match = ledgers.find((l) => referenceKey(l.vehicle) === referenceKey(prefill.vehicle));
-        setSelectedId(match ? match.id : ledgers[0].id);
-      } else {
-        setSelectedId(ledgers[0].id);
-      }
-    }
-  }, [ledgers, selectedId, prefill?.vehicle]);
+  const [posting, setPosting] = useState(false);
 
   const { data: summary } = useData<PartnerLedgerSummary | null>(
     (d) => (selectedId ? getPartnerLedgerSummary(d, selectedId) : Promise.resolve(null)),
@@ -89,6 +80,22 @@ export default function PartnerShare() {
   const [periodMonth, setPeriodMonth] = useState(prefill?.month ?? today().slice(0, 7));
   const [periodCount, setPeriodCount] = useState(prefill?.monthCount ?? 1);
   const [periodVehicle, setPeriodVehicle] = useState(prefill?.vehicle ?? '');
+  const hasVehicle = Boolean(periodVehicle.trim());
+  const visibleLedgers = useMemo(() => {
+    const all = ledgers ?? [];
+    if (!periodVehicle.trim()) return all;
+    const target = referenceKey(periodVehicle);
+    return all.filter((l) => referenceKey(l.vehicle) === target);
+  }, [ledgers, periodVehicle]);
+  useEffect(() => {
+    if (visibleLedgers.length === 0) {
+      if (selectedId) setSelectedId('');
+      return;
+    }
+    if (!visibleLedgers.some((l) => l.id === selectedId)) {
+      setSelectedId(visibleLedgers[0].id);
+    }
+  }, [visibleLedgers, selectedId]);
   const [profitOverride, setProfitOverride] = useState('');
   const [profitNotes, setProfitNotes] = useState('');
 
@@ -207,46 +214,71 @@ export default function PartnerShare() {
     bump();
   };
 
-  // Post all multi-partner splits directly to matching ledgers (creates ledger automatically if missing!)
+  // Post all multi-partner splits directly to matching ledgers (skips duplicates for the same period!)
   const handlePostAllSplits = async () => {
+    if (posting) return;
     const valid = splits.filter((s) => s.name.trim() && (Number(s.pct) || 0) > 0);
     if (valid.length === 0) { toast.error('Add at least one partner with % > 0'); return; }
 
-    let currentLedgers = await listPartnerLedgers(db);
-    let lastId = selectedId;
+    setPosting(true);
+    try {
+      let currentLedgers = await listPartnerLedgers(db);
+      let lastId = selectedId;
+      let postedCount = 0;
+      let skippedCount = 0;
 
-    for (const s of valid) {
-      const pct = Math.max(0, Math.min(100, Math.round(Number(s.pct) || 0)));
-      const targetName = s.name.trim();
-      let found = currentLedgers.find(
-        (l) => l.name.toLowerCase() === targetName.toLowerCase()
-          && referenceKey(l.vehicle) === referenceKey(periodVehicle),
-      );
-      if (!found) {
-        found = await createPartnerLedger(db, {
-          name: targetName,
-          vehicle: periodVehicle || undefined,
-          defaultSplit: pct,
-          openingBalance: 0,
+      for (const s of valid) {
+        const pct = Math.max(0, Math.min(100, Math.round(Number(s.pct) || 0)));
+        const targetName = s.name.trim();
+        let found = currentLedgers.find(
+          (l) => l.name.toLowerCase() === targetName.toLowerCase()
+            && referenceKey(l.vehicle) === referenceKey(periodVehicle),
+        );
+        if (!found) {
+          found = await createPartnerLedger(db, {
+            name: targetName,
+            vehicle: periodVehicle || undefined,
+            defaultSplit: pct,
+            openingBalance: 0,
+          });
+          currentLedgers = [found, ...currentLedgers];
+        } else {
+          const existing = await getPartnerLedgerSummary(db, found.id);
+          const alreadyPosted = existing?.entries.some(
+            (e) => e.kind === 'profit_share' && (e.period_label ?? '').trim() === periodLabel.trim(),
+          );
+          if (alreadyPosted) {
+            skippedCount += 1;
+            lastId = found.id;
+            continue;
+          }
+        }
+        await addPartnerProfitShare(db, {
+          ledgerId: found.id,
+          entryDate: today(),
+          periodLabel,
+          netProfit: activeNetProfit,
+          splitPct: pct,
+          notes: profitNotes || `Split: ${valid.map((x) => `${x.name} ${x.pct}%`).join(' / ')}`,
         });
-        currentLedgers = [found, ...currentLedgers];
+        postedCount += 1;
+        lastId = found.id;
       }
-      await addPartnerProfitShare(db, {
-        ledgerId: found.id,
-        entryDate: today(),
-        periodLabel,
-        netProfit: activeNetProfit,
-        splitPct: pct,
-        notes: profitNotes || `Split: ${valid.map((x) => `${x.name} ${x.pct}%`).join(' / ')}`,
-      });
-      lastId = found.id;
-    }
 
-    setSelectedId(lastId);
-    setProfitOverride('');
-    setProfitNotes('');
-    toast.success(`Posted ${valid.length} partner share(s) to ledger`);
-    bump();
+      setSelectedId(lastId);
+      setProfitOverride('');
+      setProfitNotes('');
+      if (postedCount > 0 && skippedCount > 0) {
+        toast.success(`Posted ${postedCount} share(s); skipped ${skippedCount} already-posted duplicate(s)`);
+      } else if (postedCount > 0) {
+        toast.success(`Posted ${postedCount} partner share(s) to ledger`);
+      } else {
+        toast.info(`Already posted for ${periodLabel} — duplicate skipped`);
+      }
+      bump();
+    } finally {
+      setPosting(false);
+    }
   };
 
   const handleAddPayment = async () => {
@@ -334,13 +366,13 @@ export default function PartnerShare() {
         title: `5. Final Settlement — ${l.name}`,
         compact: true,
         totals: [
-          ['Opening Balance', formatPKR(l.opening_balance)],
+          ...(!(hasVehicle || l.vehicle) ? [['Opening Balance', formatPKR(l.opening_balance)] as [string, string]] : []),
           ['Total Net Profit', formatPKR(summary.total_net_profit)],
           ['Total Partner Share', formatPKR(summary.total_share)],
           ['Total Paid', formatPKR(summary.total_paid)],
           ['Remaining Balance', formatPKR(summary.remaining_balance)],
         ],
-        note: 'Remaining Balance = Opening Balance + Total Partner Share − Total Paid',
+        note: (hasVehicle || l.vehicle) ? 'Remaining Balance = Total Partner Share − Total Paid' : 'Remaining Balance = Opening Balance + Total Partner Share − Total Paid',
       });
     }
 
@@ -517,8 +549,8 @@ export default function PartnerShare() {
                 placeholder="Notes (optional)"
               />
             </div>
-            <Btn tone="primary" icon={<TrendingUp size={15} />} onClick={handlePostAllSplits}>
-              Post all shares to ledger
+            <Btn tone="primary" icon={<TrendingUp size={15} />} disabled={posting} onClick={handlePostAllSplits}>
+              {posting ? 'Posting...' : 'Post all shares to ledger'}
             </Btn>
           </div>
         </section>
@@ -538,10 +570,12 @@ export default function PartnerShare() {
               Default Split %
               <input type="number" min={0} max={100} className={box} value={nlSplit} onChange={(e) => setNlSplit(Number(e.target.value) || 0)} />
             </label>
-            <label className="flex flex-col gap-1 text-[12px] text-content-muted">
-              Opening Balance (Rs)
-              <input className={box} value={nlOpening} onChange={(e) => setNlOpening(e.target.value)} placeholder="0" inputMode="decimal" />
-            </label>
+            {!hasVehicle && !nlVehicle.trim() && (
+              <label className="flex flex-col gap-1 text-[12px] text-content-muted">
+                Opening Balance (Rs)
+                <input className={box} value={nlOpening} onChange={(e) => setNlOpening(e.target.value)} placeholder="0" inputMode="decimal" />
+              </label>
+            )}
             <div className="flex gap-2">
               <Btn tone="primary" onClick={handleCreateLedger}>Create</Btn>
               <Btn onClick={() => setShowNewLedger(false)}>Cancel</Btn>
@@ -550,11 +584,13 @@ export default function PartnerShare() {
         )}
 
         {/* 3. ONGOING LEDGERS & PAYMENT HISTORY (Year-over-year carry forward) */}
-        {ledgers && ledgers.length > 0 && (
+        {visibleLedgers.length > 0 && (
           <>
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <span className="text-[12px] font-medium text-content-muted me-1">Saved Ledgers:</span>
-              {ledgers.map((l) => (
+              <span className="text-[12px] font-medium text-content-muted me-1">
+                {hasVehicle ? `Ledgers for V# ${periodVehicle}:` : 'Saved Ledgers:'}
+              </span>
+              {visibleLedgers.map((l) => (
                 <button
                   key={l.id}
                   type="button"
@@ -600,7 +636,7 @@ export default function PartnerShare() {
                   <div className="card p-4 border-brand/50 bg-brand-soft/40">
                     <p className="text-[12px] font-medium text-content">Remaining Balance</p>
                     <Money value={summary.remaining_balance} tone={summary.remaining_balance > 0 ? 'bad' : 'good'} className="mt-1 text-[22px] font-semibold" />
-                    <p className="text-[11px] text-content-subtle mt-0.5">Incl. opening: {formatPKR(summary.ledger.opening_balance)}</p>
+                    {!hasVehicle && !summary.ledger.vehicle && <p className="text-[11px] text-content-subtle mt-0.5">Incl. opening: {formatPKR(summary.ledger.opening_balance)}</p>}
                   </div>
                 </div>
 
@@ -628,7 +664,7 @@ export default function PartnerShare() {
                 <section className="card overflow-hidden">
                   <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
                     <h2 className="font-semibold text-[14px] text-content">{summary.ledger.name} — Ongoing Ledger History ({summary.entries.length})</h2>
-                    <span className="text-[12px] text-content-muted">Opening: {formatPKR(summary.ledger.opening_balance)}</span>
+                    {!hasVehicle && !summary.ledger.vehicle && <span className="text-[12px] text-content-muted">Opening: {formatPKR(summary.ledger.opening_balance)}</span>}
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-[13px]">
