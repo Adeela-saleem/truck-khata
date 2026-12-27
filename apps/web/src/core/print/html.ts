@@ -89,16 +89,16 @@ body { font-family: ${lang === 'ur' ? `'PrintUrdu', 'PrintLatin'` : `'PrintLatin
 .wm-logo { max-width: 60%; max-height: 45%; opacity: 0.08; }
 .wm-text { font-size: 56pt; font-weight: 700; opacity: 0.035; transform: rotate(-26deg); text-align: center; line-height: 1.6; color: #334155; }
 main { position: relative; z-index: 1; }
-header { border-top: 4pt solid #0F172A; border-bottom: 1.2pt solid #CBD5E1; padding: 10pt 0 11pt; margin-bottom: 14pt; }
-.hdr-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10pt; }
-.hdr-left { font-size: 8.8pt; font-weight: 700; color: #1E293B; text-align: start; white-space: nowrap; }
-.hdr-right { font-size: 8.8pt; font-weight: 700; color: #1E293B; text-align: end; white-space: nowrap; }
-.company { font-size: 16.5pt; font-weight: 700; color: #0F172A; text-align: center; letter-spacing: 0.015em; line-height: 1.2; }
-.contact { font-size: 8.6pt; color: #475569; margin-top: 3pt; text-align: center; line-height: 1.35; }
-.hdr-title { text-align: center; margin-top: 10pt; }
-h1 { display: inline-block; font-size: 13.5pt; font-weight: 700; margin: 0; padding: 0 2pt 3pt; background: transparent; border: none; border-bottom: 2pt solid #1E293B; color: #0F172A; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.2; }
-.generated { font-size: 8.6pt; color: #64748B; margin-top: 4pt; text-align: center; line-height: 1.25; }
-.subtitle { font-size: 9pt; color: #334155; margin-top: 2pt; text-align: center; }
+header { border-bottom: 1pt solid #CBD5E1; padding: 2pt 0 12pt; margin-bottom: 16pt; }
+.hdr-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 12pt; }
+.hdr-left { font-size: 8.5pt; font-weight: 600; color: #475569; text-align: start; white-space: nowrap; }
+.hdr-right { font-size: 8.5pt; font-weight: 600; color: #475569; text-align: end; white-space: nowrap; }
+.company { font-size: 17pt; font-weight: 700; color: #0F172A; text-align: center; letter-spacing: 0.005em; line-height: 1.25; }
+.contact { font-size: 8.4pt; color: #64748B; margin-top: 3pt; text-align: center; line-height: 1.4; }
+.hdr-title { text-align: center; margin-top: 11pt; }
+h1 { font-size: 13pt; font-weight: 600; margin: 0; padding: 0; background: none; border: none; color: #1E293B; letter-spacing: 0; text-transform: none; line-height: 1.3; }
+.generated { font-size: 8.4pt; color: #64748B; margin-top: 3pt; text-align: center; line-height: 1.3; }
+.subtitle { font-size: 8.8pt; color: #475569; margin-top: 2pt; text-align: center; }
 h2 { font-size: 11pt; margin: 14pt 0 5pt; color: #121412; text-transform: uppercase; letter-spacing: 0.02em; break-after: avoid; }
 section { break-inside: auto; }
 .pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18pt; border-top: 0.75pt solid #8E939E; }
