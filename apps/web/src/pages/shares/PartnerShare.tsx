@@ -287,38 +287,46 @@ export default function PartnerShare() {
     try {
       const ledger = await ensureUnifiedLedger();
       const existingSummary = await getPartnerLedgerSummary(db, ledger.id);
-      let posted = 0;
-      let skipped = 0;
+      const samePeriodEntries = (existingSummary?.entries ?? []).filter((e) => {
+        if (e.kind !== 'profit_share') return false;
+        const parsed = parseEntryPartner(e);
+        return parsed.label.toLowerCase() === periodLabel.trim().toLowerCase()
+          || (e.period_label ?? '').trim().toLowerCase() === periodLabel.trim().toLowerCase();
+      });
+
+      if (samePeriodEntries.length > 0) {
+        const ok = await confirm(
+          'Period already posted',
+          `Profit for ${periodLabel} is already in this ledger (${samePeriodEntries.length} row(s)). Replace those entries with the new split instead of creating duplicates?`,
+          'Replace',
+          'primary',
+        );
+        if (!ok) return;
+        for (const old of samePeriodEntries) {
+          await deletePartnerEntry(db, old.id);
+        }
+      }
 
       for (const s of valid) {
         const partnerName = s.name.trim();
-        const label = `${partnerName} | ${periodLabel}`;
-        const dup = existingSummary?.entries.some(
-          (e) => e.kind === 'profit_share' && (e.period_label ?? '').trim().toLowerCase() === label.toLowerCase(),
-        );
-        if (dup) { skipped += 1; continue; }
-
         await addPartnerProfitShare(db, {
           ledgerId: ledger.id,
           entryDate: today(),
-          periodLabel: label,
+          periodLabel: `${partnerName} | ${periodLabel}`,
           netProfit: activeNetProfit,
           splitPct: Math.max(0, Math.min(100, Math.round(Number(s.pct) || 0))),
           notes: profitNotes || `${valid.map((x) => `${x.name} ${x.pct}%`).join(' / ')}`,
         });
-        posted += 1;
       }
 
       setSelectedId(ledger.id);
       setProfitOverride('');
       setProfitNotes('');
-      if (posted > 0 && skipped > 0) {
-        toast.success(`Posted ${posted} share(s); skipped ${skipped} duplicate(s)`);
-      } else if (posted > 0) {
-        toast.success(`Posted ${posted} partner share(s) to ledger`);
-      } else {
-        toast.info(`Already posted for ${periodLabel} — duplicate skipped`);
-      }
+      toast.success(
+        samePeriodEntries.length > 0
+          ? `Replaced ${periodLabel} split cleanly (no duplicates)`
+          : `Posted ${valid.length} partner share(s) for ${periodLabel}`,
+      );
       bump();
     } finally {
       setPosting(false);
@@ -364,7 +372,8 @@ export default function PartnerShare() {
     const map = new Map<string, { name: string; share: number; paid: number }>();
     for (const e of summary?.entries ?? []) {
       const { partner } = parseEntryPartner(e);
-      const key = partner || 'General';
+      if (!partner) continue;
+      const key = partner;
       const cur = map.get(key) ?? { name: key, share: 0, paid: 0 };
       cur.share += e.share_amount;
       cur.paid += e.paid_amount;
@@ -427,38 +436,35 @@ export default function PartnerShare() {
     const sections: PrintDocument['sections'] = [
       {
         type: 'table',
-        title: `1. Trip Report (${periodLabel}${periodVehicle ? ` · V# ${periodVehicle}` : ''})`,
+        title: `Trip Summary (${periodLabel}${periodVehicle ? ` · V# ${periodVehicle}` : ''})`,
         head: repCols.map((c) => c.text ?? c.key),
         rows: repRows.length ? repRows : [repCols.map((_, i) => (i === 0 ? 'No trips in this period' : ''))],
         numeric: repNum,
       },
       {
-        type: 'totals',
-        title: '2. Report Net Profit Summary',
-        compact: true,
-        totals: costSummaryRows,
+        type: 'table',
+        title: `Profit Summary & Partner Distribution`,
+        head: ['Partner', 'Split %', 'Period Share', 'Net Profit Used'],
+        rows: [
+          ...splitRows.map(([n, pct, amt]) => [n, pct, amt, formatPKR(activeNetProfit)]),
+          ...(monthlyCosts.length ? monthlyCosts.map((c) => [`Cost: ${c.text ?? c.label}`, '—', c.empty ? '—' : formatPKR(Math.abs(c.value)), '—']) : []),
+        ],
+        numeric: [1, 2, 3],
       },
       {
         type: 'table',
-        title: `3. Profit Distribution (${periodLabel})`,
-        head: ['Partner Name', 'Share %', 'Share Amount'],
-        rows: splitRows,
-        numeric: [1, 2],
-      },
-      {
-        type: 'table',
-        title: isSingle ? `4. Ledger History — ${targetPartner}` : '4. Ongoing Ledger History (All Partners)',
+        title: isSingle ? `Ledger History — ${targetPartner}` : 'Ongoing Ledger History',
         head: ['Date', 'Partner', 'Period / Entry', 'Net Profit', 'Split', 'Share (+)', 'Paid (−)', 'Remaining', 'Notes'],
         rows: ledgerRows.length ? ledgerRows : [['—', isSingle ? targetPartner : '—', 'No entries yet', '—', '—', '—', '—', 'Rs 0', '—']],
         numeric: [3, 4, 5, 6, 7],
       },
       {
         type: 'totals',
-        title: isSingle ? `5. Final Settlement — ${targetPartner}` : '5. Final Settlement (Overall)',
+        title: isSingle ? `Final Settlement — ${targetPartner}` : 'Final Settlement',
         compact: true,
         totals: [
-          ...(!isSingle && !(hasVehicle || l?.vehicle) && l ? [['Opening Balance', formatPKR(l.opening_balance)] as [string, string]] : []),
-          ['Total Net Profit', formatPKR(sumNet)],
+          ['Trips Net Profit', formatPKR(grossProfit)],
+          ['Net Profit (After Costs)', formatPKR(activeNetProfit)],
           ['Total Share', formatPKR(sumShare)],
           ['Total Paid', formatPKR(sumPaid)],
           ['Remaining Balance', formatPKR(run)],

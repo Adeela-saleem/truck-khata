@@ -87,7 +87,7 @@ html, body { margin: 0; padding: 0; background: #fff; }
 body { font-family: ${lang === 'ur' ? `'PrintUrdu', 'PrintLatin'` : `'PrintLatin', 'Segoe UI', 'Inter', Arial`}, sans-serif; color: #0F172A; font-size: 10.5pt; line-height: ${lang === 'ur' ? 1.95 : 1.42}; -webkit-font-smoothing: antialiased; }
 .wm { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 0; pointer-events: none; }
 .wm-logo { max-width: 60%; max-height: 45%; opacity: 0.08; }
-.wm-text { font-size: 56pt; font-weight: 700; opacity: 0.035; transform: rotate(-26deg); text-align: center; line-height: 1.6; color: #334155; }
+.wm-text { font-size: 48pt; font-weight: 700; opacity: 0.025; transform: rotate(-24deg); text-align: center; line-height: 1.5; color: #64748B; }
 main { position: relative; z-index: 1; }
 header { border-bottom: 1pt solid #CBD5E1; padding: 2pt 0 12pt; margin-bottom: 16pt; }
 .hdr-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 12pt; }
@@ -99,8 +99,8 @@ header { border-bottom: 1pt solid #CBD5E1; padding: 2pt 0 12pt; margin-bottom: 1
 h1 { font-size: 13pt; font-weight: 600; margin: 0; padding: 0; background: none; border: none; color: #1E293B; letter-spacing: 0; text-transform: none; line-height: 1.3; }
 .generated { font-size: 8.4pt; color: #64748B; margin-top: 3pt; text-align: center; line-height: 1.3; }
 .subtitle { font-size: 8.8pt; color: #475569; margin-top: 2pt; text-align: center; }
-h2 { font-size: 11pt; margin: 14pt 0 5pt; color: #121412; text-transform: uppercase; letter-spacing: 0.02em; break-after: avoid; }
-section { break-inside: auto; }
+h2 { font-size: 9pt; font-weight: 700; margin: 12pt 0 4pt; color: #1E293B; text-transform: uppercase; letter-spacing: 0.03em; break-after: avoid; page-break-after: avoid; }
+section { break-inside: avoid-page; margin-bottom: 6pt; }
 .pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18pt; border-top: 0.75pt solid #8E939E; }
 .pair { display: flex; justify-content: space-between; gap: 10pt; border-bottom: 0.75pt solid #8E939E; padding: 3pt 2pt; break-inside: avoid; }
 .pair .k { color: #121412; font-weight: 700; text-transform: uppercase; font-size: 9.5pt; }
@@ -128,8 +128,8 @@ table.grid.compact td:last-child { width: auto; min-width: 32pt; text-align: cen
 /* Spacing letters apart breaks joined Urdu script. */
 [dir=rtl] .company, [dir=rtl] h2, [dir=rtl] th, [dir=rtl] .k, [dir=rtl] .aside-label { letter-spacing: 0; }
 .sub { font-size: 8.5pt; color: #4B5165; margin-top: 1.5pt; }
-.totals-wrap { display: flex; flex-direction: column; align-items: flex-end; break-inside: avoid; margin-top: 22pt; }
-.totals-wrap.with-note { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 22pt; margin-top: 26pt; padding-top: 14pt; border-top: 1pt dashed #CBD5E1; }
+.totals-wrap { display: flex; flex-direction: column; align-items: flex-end; break-inside: avoid; margin-top: 12pt; }
+.totals-wrap.with-note { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 18pt; margin-top: 16pt; padding-top: 10pt; border-top: 0.75pt solid #E2E8F0; }
 .totals-note { font-size: 7.8pt; color: #334155; line-height: 1.65; max-width: 54%; background: #F8FAFC; border-left: 3pt solid #1E293B; padding: 9pt 12pt; border-radius: 3pt; }
 table.totals { width: 58%; margin-top: 10pt; }
 .totals-wrap.with-note table.totals { margin-top: 0; }
