@@ -147,3 +147,33 @@ export async function getPartnerLedgerSummary(db: Db, ledgerId: string): Promise
     remaining_balance: balance,
   };
 }
+
+export async function updatePartnerEntry(
+  db: Db,
+  id: string,
+  input: {
+    entryDate: string;
+    periodLabel: string | null;
+    netProfit: number;
+    splitPct: number;
+    shareAmount: number;
+    paidAmount: number;
+    notes: string | null;
+  },
+): Promise<void> {
+  await db.run(
+    `UPDATE partner_entries
+     SET entry_date = ?, period_label = ?, net_profit = ?, split_pct = ?, share_amount = ?, paid_amount = ?, notes = ?
+     WHERE id = ?`,
+    [
+      input.entryDate,
+      input.periodLabel?.trim() || null,
+      Math.round(input.netProfit),
+      Math.max(0, Math.min(100, Math.round(input.splitPct))),
+      Math.round(input.shareAmount),
+      Math.round(input.paidAmount),
+      input.notes?.trim() || null,
+      id,
+    ],
+  );
+}
