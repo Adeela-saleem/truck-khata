@@ -96,7 +96,7 @@ header { border-top: 4pt solid #0F172A; border-bottom: 1.2pt solid #CBD5E1; padd
 .company { font-size: 16.5pt; font-weight: 700; color: #0F172A; text-align: center; letter-spacing: 0.015em; line-height: 1.2; }
 .contact { font-size: 8.6pt; color: #475569; margin-top: 3pt; text-align: center; line-height: 1.35; }
 .hdr-title { text-align: center; margin-top: 10pt; }
-h1 { display: inline-block; font-size: 12.5pt; font-weight: 700; margin: 0; padding: 3pt 14pt; background: #F1F5F9; border: 0.75pt solid #CBD5E1; border-radius: 99px; color: #0F172A; letter-spacing: 0.03em; text-transform: uppercase; line-height: 1.25; }
+h1 { display: inline-block; font-size: 13.5pt; font-weight: 700; margin: 0; padding: 0 2pt 3pt; background: transparent; border: none; border-bottom: 2pt solid #1E293B; color: #0F172A; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.2; }
 .generated { font-size: 8.6pt; color: #64748B; margin-top: 4pt; text-align: center; line-height: 1.25; }
 .subtitle { font-size: 9pt; color: #334155; margin-top: 2pt; text-align: center; }
 h2 { font-size: 11pt; margin: 14pt 0 5pt; color: #121412; text-transform: uppercase; letter-spacing: 0.02em; break-after: avoid; }
