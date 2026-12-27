@@ -190,7 +190,7 @@ export function reportToDocument(report: ReportResult, title: string, subtitle: 
   if (report.kind === 'vehicle') {
     const labelMap: Record<string, string> = {
       outwardDate: 'fields.date',
-      returnDate: 'fields.date',
+      returnDate: 'report.returnDate',
       returnFreight: 'report.shortReturn',
       tripExp: 'report.shortTripExp',
       profit: 'report.shortProfit',
@@ -222,7 +222,7 @@ export function reportToDocument(report: ReportResult, title: string, subtitle: 
       asideLabel: opts?.monthLabel ? t('report.monthLabel') : undefined,
       aside: opts?.monthLabel,
       sections: [
-        { type: 'table', head: cols.map((c) => c.text ?? t(labelMap[c.key] ?? c.label)), rows, foot: report.foot ? cols.map((c, i) => { const v = report.foot?.[c.key]; if (i === 0 && typeof v === 'string') return t(v); if (c.type === 'money') return v === null || v === undefined ? '' : plainMoney(Number(v)); return v === null || v === undefined ? '' : String(v); }) : undefined, numeric, bold, nowrap },
+        { type: 'table', head: cols.map((c) => c.text ?? t(labelMap[c.key] ?? c.label)), rows, numeric, bold, nowrap },
         { type: 'totals', totals, note, compact: true, firstBold: true },
       ],
       landscape: true,

@@ -98,16 +98,28 @@ function tripColumns(v: CaseView) {
     ? otherRows.map((e) => `${e.category.trim() || 'Other'} = Rs ${fmtAmt(e.amount)}`).join(', ')
     : '—';
 
+  const outFrom = (v.outward?.from_place ?? out?.from_place ?? '').trim();
+  const outTo = (v.outward?.to_place ?? out?.to_place ?? '').trim();
+  const retFrom = (v.returnLeg?.from_place ?? ret?.from_place ?? '').trim();
+  const retTo = (v.returnLeg?.to_place ?? ret?.to_place ?? '').trim();
+  const outStationText = outFrom && outTo ? `${outFrom} -> ${outTo}` : (outTo || outFrom || null);
+  const retStationText = retFrom && retTo ? `${retFrom} -> ${retTo}` : (retTo || retFrom || null);
+
+  const outBroker = (v.outward?.party_name ?? out?.party_name ?? '').trim();
+  const retBroker = (v.returnLeg?.party_name ?? ret?.party_name ?? '').trim();
+  const marketText = outBroker ? `${outBroker} - ${fmtAmt(st.outwardFreight)}` : fmtAmt(st.outwardFreight);
+  const returnText = retBroker ? `${retBroker} - ${fmtAmt(st.returnFreight)}` : fmtAmt(st.returnFreight);
+
   return {
     outwardDate: v.outward?.trip_date ?? out?.entry_date ?? null,
     returnDate: v.returnLeg?.trip_date ?? ret?.entry_date ?? null,
     weight: [out?.weight ?? v.outward?.weight, ret?.weight ?? v.returnLeg?.weight].filter(Boolean).join(' / ') || null,
-    station: v.outward?.to_place ?? out?.to_place ?? null,
-    returnStation: v.returnLeg?.to_place ?? ret?.to_place ?? null,
-    broker: v.outward?.party_name ?? out?.party_name ?? null,
-    returnBroker: v.returnLeg?.party_name ?? ret?.party_name ?? null,
+    station: outStationText,
+    returnStation: retStationText,
     market: st.outwardFreight,
     returnFreight: st.returnFreight,
+    marketText,
+    returnText,
     dieselAmt,
     dieselLitres,
     dieselText,
@@ -139,20 +151,17 @@ export async function tripSheetReport(db: Db, cycles: CycleRow[], showVehicle: b
     .map((v, i) => ({ caseNo: cycles[i].caseNo, vehicle: cycles[i].vehicle, ...tripColumns(v) }))
     .sort((a, b) => (a.outwardDate ?? '').localeCompare(b.outwardDate ?? ''));
 
-  const dieselLitresSum = rows.reduce((n, r) => n + r.dieselLitres, 0);
   const dieselSum = sum(rows.map((r) => r.dieselAmt));
   const oilSum = sum(rows.map((r) => r.oilAmt));
   const otherSum = sum(rows.map((r) => r.otherAmt));
+  const hasOther = rows.some((r) => r.otherAmt > 0 || r.otherText !== '—');
   const tripExpSum = sum(rows.map((r) => r.tripExp));
-  const dieselFoot = dieselLitresSum > 0
-    ? `${dieselLitresSum.toLocaleString('en-US')}L = Rs ${fmtAmt(dieselSum)}`
-    : `Rs ${fmtAmt(dieselSum)}`;
 
   const totals: ReportTotal[] = [
     { label: 'report.totalFreight', value: sum(rows.map((r) => r.market + r.returnFreight)) },
     { label: 'expenseType.diesel', value: dieselSum },
     { label: 'expenseType.oil', value: oilSum },
-    { label: 'report.other', text: 'Other Expense', value: otherSum },
+    ...(hasOther ? [{ label: 'report.other', text: 'Other Expense', value: otherSum }] : []),
     { label: 'report.tripExpenses', value: tripExpSum },
     { label: 'report.grossProfit', value: sum(rows.map((r) => r.profit)), tone: 'good' },
   ];
@@ -161,23 +170,20 @@ export async function tripSheetReport(db: Db, cycles: CycleRow[], showVehicle: b
     kind: 'vehicle',
     columns: [
       col('caseNo', 'fields.caseNo'), ...(showVehicle ? [col('vehicle', 'fields.vehicle')] : []),
-      col('outwardDate', 'report.outwardDate', 'date'), col('returnDate', 'report.returnDate', 'date'),
-      col('weight', 'fields.weight'), col('station', 'report.outwardStation'), col('returnStation', 'report.returnStation'), col('broker', 'trip.outwardBroker'), col('returnBroker', 'trip.returnBroker'),
-      col('market', 'trip.market', 'money'), col('returnFreight', 'trip.returnLoad', 'money'),
+      col('outwardDate', 'fields.date', 'date', 'Date'),
+      col('returnDate', 'report.returnDate', 'date', 'Return Date'),
+      col('weight', 'fields.weight'),
+      col('station', 'report.outwardStation'),
+      col('returnStation', 'report.returnStation'),
+      col('marketText', 'trip.market', 'text', 'Market'),
+      col('returnText', 'trip.returnLoad', 'text', 'Return'),
       col('dieselText', 'expenseType.diesel', 'text', 'Diesel'),
       col('oilAmt', 'expenseType.oil', 'money', 'Oil'),
-      col('otherText', 'report.other', 'text', 'Other Expense'),
+      ...(hasOther ? [col('otherText', 'report.other', 'text', 'Other Expense')] : []),
       col('tripExp', 'report.tripExpenses', 'money', 'Trip Expenses'),
       col('profit', 'fields.profit', 'money'),
     ],
     rows,
-    foot: {
-      caseNo: 'report.footTotal', market: sum(rows.map((r) => r.market)), returnFreight: sum(rows.map((r) => r.returnFreight)),
-      dieselText: dieselFoot,
-      oilAmt: oilSum,
-      otherText: otherSum > 0 ? `Rs ${fmtAmt(otherSum)}` : '—',
-      tripExp: tripExpSum, profit: sum(rows.map((r) => r.profit)),
-    },
     totals,
   };
 }
