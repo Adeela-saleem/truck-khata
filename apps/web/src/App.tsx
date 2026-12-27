@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { BarChart3, BookOpenText, LayoutGrid, Receipt, Settings, ShieldCheck, Trash2, Truck, UserRound, Users } from 'lucide-react';
 import { Toaster } from './components/shared/Toast';
@@ -33,6 +33,36 @@ const RecycleBin = lazy(() => import('./pages/settings/RecycleBin'));
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 
+
+class RouteErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+  static getDerivedStateFromError() { return { hasError: true }; }
+  componentDidCatch(err: Error) {
+    const msg = String(err?.message ?? '');
+    if (/Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError/i.test(msg)) {
+      const key = 'tk-chunk-reload';
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, '1');
+        window.location.reload();
+      }
+    }
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex-1 grid place-items-center p-8 text-center">
+          <div className="max-w-sm rounded-2xl border border-line bg-surface p-6">
+            <p className="text-[15px] font-medium text-content">New update loaded</p>
+            <p className="mt-1 text-[13px] text-content-muted">Please refresh the page to continue.</p>
+            <button type="button" onClick={() => window.location.reload()} className="mt-4 rounded-xl bg-brand px-4 py-2 text-[13px] font-semibold text-black">Refresh</button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function AppFrame() {
   const { t } = useApp();
   const { data: alerts } = useData(async (db) => (await listInsurance(db)).filter((i) => i.status !== 'active').length);
@@ -65,7 +95,7 @@ function AppFrame() {
   ];
   return (
     <Shell groups={groups}>
-          <Suspense fallback={<div className="flex-1" />}>
+          <RouteErrorBoundary><Suspense fallback={<div className="flex-1 grid place-items-center py-16 text-[13px] text-content-muted">Loading...</div>}>
             <Routes>
               <Route path="/" element={<Dashboard />} />
               <Route path="/ada" element={<AdaList />} />
@@ -96,7 +126,7 @@ function AppFrame() {
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
-          </Suspense>
+          </Suspense></RouteErrorBoundary>
     </Shell>
   );
 }

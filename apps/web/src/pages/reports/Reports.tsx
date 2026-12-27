@@ -83,14 +83,24 @@ export default function Reports() {
   const listId = useId();
   const [kind, setKind] = useState<ReportKind>('vehicle');
   const [month, setMonth] = useState(today().slice(0, 7));
+  const [monthCount, setMonthCount] = useState(1);
   const [choice, setChoice] = useState<RangeChoice>('month');
   const [custom, setCustom] = useState({ from: null as string | null, to: null as string | null });
   const [filters, setFilters] = useState<Record<FilterKey, string>>({ caseNo: '', vehicle: '', party: '', route: '' });
   const vehicleKind = kind === 'vehicle';
-  const range = vehicleKind ? (month ? monthRange(`${month}-01`) : { from: null, to: null }) : rangeFor(choice, custom);
+  const safeCount = Number.isFinite(monthCount) && monthCount >= 1 ? Math.min(24, Math.floor(monthCount)) : 1;
+  const startMonth = useMemo(() => {
+    if (!month) return '';
+    const [y, m] = month.split('-').map(Number);
+    const d = new Date(y, (m - 1) - (safeCount - 1), 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }, [month, safeCount]);
+  const range = vehicleKind
+    ? (month ? { from: monthRange(`${startMonth}-01`).from, to: monthRange(`${month}-01`).to } : { from: null, to: null })
+    : rangeFor(choice, custom);
   const applied = Object.fromEntries(filtersFor[kind].map((k) => [k, filters[k].trim()]).filter(([, v]) => v)) as Partial<Record<FilterKey, string>>;
 
-  const storageKey = `truckkhata:monthlyCosts:${user?.id ?? 'local'}:${month || 'all'}:${referenceKey(applied.vehicle) || 'all'}`;
+  const storageKey = `truckkhata:monthlyCosts:${user?.id ?? 'local'}:${month || 'all'}${safeCount > 1 ? `:${safeCount}m` : ''}:${referenceKey(applied.vehicle) || 'all'}`;
   const [costRows, setCostRows] = useState<EditableCostRow[]>(() => loadCostRows(storageKey, t));
   useEffect(() => { setCostRows(loadCostRows(storageKey, t)); }, [storageKey]);
 
@@ -128,8 +138,12 @@ export default function Reports() {
   const shown = report?.kind === kind ? report : undefined;
   const { data: vehicles } = useData(knownVehicles);
 
-  const monthName = month ? parseISODate(`${month}-01`).toLocaleDateString(lang === 'ur' ? 'ur-PK' : 'en-GB', { month: 'long', year: 'numeric' }) : t('range.all');
-  const shortMonth = month ? parseISODate(`${month}-01`).toLocaleDateString(lang === 'ur' ? 'ur-PK' : 'en-GB', { month: 'short', year: 'numeric' }) : t('range.all');
+  const countTag = safeCount === 1 ? (lang === 'ur' ? '1 ماہ' : '1 month') : (lang === 'ur' ? `${safeCount} ماہ` : `${safeCount} months`);
+  const endMonthName = month ? parseISODate(`${month}-01`).toLocaleDateString(lang === 'ur' ? 'ur-PK' : 'en-GB', { month: 'long', year: 'numeric' }) : t('range.all');
+  const startMonthName = startMonth ? parseISODate(`${startMonth}-01`).toLocaleDateString(lang === 'ur' ? 'ur-PK' : 'en-GB', { month: 'short', year: 'numeric' }) : '';
+  const endShortMonth = month ? parseISODate(`${month}-01`).toLocaleDateString(lang === 'ur' ? 'ur-PK' : 'en-GB', { month: 'short', year: 'numeric' }) : t('range.all');
+  const monthName = safeCount > 1 && month ? `${startMonthName} – ${endShortMonth} (${countTag})` : `${endMonthName} (${countTag})`;
+  const shortMonth = safeCount > 1 && month ? `${startMonthName} – ${endShortMonth} (${countTag})` : `${endShortMonth} · ${countTag}`;
   const title = t(`report.${kind}`);
   const period = vehicleKind
     ? [monthName, `${t('web.reports.vehicleBox')}: ${applied.vehicle ?? t('web.reports.allTrucks')}`, applied.caseNo && `${t('fields.caseNo')}: ${applied.caseNo}`].filter(Boolean).join('  |  ')
@@ -159,10 +173,23 @@ export default function Reports() {
           <Segmented ariaLabel={t('report.kind')} value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: t(`report.${k}`) }))} />
         </div>
         {vehicleKind ? (
-          <label className="inline-flex items-center gap-2 text-[13px] text-content-muted">
-            {t('web.reports.month')}
-            <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={`${box} tabular-nums`} />
-          </label>
+          <div className="inline-flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-2 text-[13px] text-content-muted">
+              {t('web.reports.month')}
+              <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={`${box} tabular-nums`} />
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-[13px] text-content-muted">
+              <span>{lang === 'ur' ? 'مدت (ماہ)' : 'Months'}</span>
+              <input
+                type="number"
+                min={1}
+                max={24}
+                value={monthCount}
+                onChange={(e) => setMonthCount(Math.max(1, Math.min(24, Number(e.target.value) || 1)))}
+                className={`${box} w-16 text-center tabular-nums`}
+              />
+            </label>
+          </div>
         ) : <RangeFilter choice={choice} onChoice={setChoice} custom={custom} onCustom={setCustom} />}
         <div className="ms-auto flex flex-wrap items-center gap-2">{filtersFor[kind].map(filterBox)}</div>
         <datalist id={listId}>{(vehicles ?? []).map((v) => <option key={v} value={v} />)}</datalist>

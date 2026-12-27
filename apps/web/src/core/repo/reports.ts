@@ -152,7 +152,7 @@ export async function tripSheetReport(db: Db, cycles: CycleRow[], showVehicle: b
       col('caseNo', 'fields.caseNo'), ...(showVehicle ? [col('vehicle', 'fields.vehicle')] : []),
       col('outwardDate', 'report.outwardDate', 'date'), col('returnDate', 'report.returnDate', 'date'),
       col('weight', 'fields.weight'), col('station', 'report.outwardStation'), col('returnStation', 'report.returnStation'), col('broker', 'trip.outwardBroker'), col('returnBroker', 'trip.returnBroker'),
-      col('market', 'trip.market', 'money'), col('returnFreight', 'trip.returnLoad', 'money'), col('returnCommission', 'report.returnCommission', 'money'),
+      col('market', 'trip.market', 'money'), col('returnFreight', 'trip.returnLoad', 'money'),
       col('litres', 'fields.litres'),
       col('exp1', 'expenseType.diesel', 'money', exp1Text),
       col('exp2', 'expenseType.oil', 'money', exp2Text),
@@ -163,7 +163,7 @@ export async function tripSheetReport(db: Db, cycles: CycleRow[], showVehicle: b
     rows,
     foot: {
       caseNo: 'report.footTotal', market: sum(rows.map((r) => r.market)), returnFreight: sum(rows.map((r) => r.returnFreight)),
-      returnCommission: sum(rows.map((r) => r.returnCommission)), litres: litres ? String(litres) : null,
+      litres: litres ? String(litres) : null,
       exp1: exp1Sum, exp2: exp2Sum, ...(hasExp3 ? { exp3: exp3Sum } : {}),
       tripExp: tripExpSum, profit: sum(rows.map((r) => r.profit)),
     },

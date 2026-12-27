@@ -81,7 +81,7 @@ export function renderDocument(doc: PrintDocument, company: Company, lang: Lang,
 <style>
 ${face('PrintLatin', 400, fonts.latin)}${face('PrintLatin', 700, fonts.latinBold)}
 ${face('PrintUrdu', 400, fonts.urdu)}${face('PrintUrdu', 700, fonts.urduBold)}
-@page { size: A4${doc.landscape ? ' landscape' : ''}; margin: 14mm 12mm; }
+@page { size: A4${doc.landscape ? ' landscape' : ''}; margin: ${doc.landscape ? '9mm 7mm' : '14mm 12mm'}; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #fff; }
 body { font-family: ${lang === 'ur' ? `'PrintUrdu', 'PrintLatin'` : `'PrintLatin', 'PrintUrdu'`}, Arial, sans-serif; color: #15192B; font-size: 11.5pt; line-height: ${lang === 'ur' ? 2 : 1.4}; }
@@ -106,7 +106,11 @@ section { break-inside: auto; }
 .pair .k { color: #121412; font-weight: 700; text-transform: uppercase; font-size: 9.5pt; }
 .pair .v { font-weight: 400; text-align: end; overflow-wrap: anywhere; }
 /* Ruled like the company's spreadsheet: grey header band, bold headings, every cell boxed. */
-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+table { width: 100%; border-collapse: collapse; font-size: ${doc.landscape ? '7.2pt' : '9.5pt'}; }
+${doc.landscape ? `table.sheet th { font-size: 6.4pt !important; padding: 3pt 3pt !important; line-height: 1.15; }
+table.sheet td { font-size: 7pt !important; padding: 2.8pt 3pt !important; line-height: 1.2; word-break: break-word; }
+table.sheet td.nw, table.sheet th.nw { white-space: nowrap; }
+table.sheet td.n { white-space: nowrap; }` : ''}
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
 table.sheet th.n { text-align: end; }
@@ -189,7 +193,6 @@ export function reportToDocument(report: ReportResult, title: string, subtitle: 
       outwardDate: 'fields.date',
       returnDate: 'fields.date',
       returnFreight: 'report.shortReturn',
-      returnCommission: 'report.shortReturnCom',
       litres: 'report.shortLitre',
       tripExp: 'report.shortTripExp',
       profit: 'report.shortProfit',
