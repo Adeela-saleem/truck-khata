@@ -87,7 +87,7 @@ html, body { margin: 0; padding: 0; background: #fff; }
 body { font-family: ${lang === 'ur' ? `'PrintUrdu', 'PrintLatin'` : `'PrintLatin', 'Segoe UI', 'Inter', Arial`}, sans-serif; color: #0F172A; font-size: 10.5pt; line-height: ${lang === 'ur' ? 1.95 : 1.42}; -webkit-font-smoothing: antialiased; }
 .wm { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 0; pointer-events: none; }
 .wm-logo { max-width: 60%; max-height: 45%; opacity: 0.08; }
-.wm-text { font-size: 60pt; font-weight: 700; opacity: 0.06; transform: rotate(-28deg); text-align: center; line-height: 1.6; }
+.wm-text { font-size: 56pt; font-weight: 700; opacity: 0.035; transform: rotate(-26deg); text-align: center; line-height: 1.6; color: #334155; }
 main { position: relative; z-index: 1; }
 header { border-top: 4pt solid #0F172A; border-bottom: 1.2pt solid #CBD5E1; padding: 10pt 0 11pt; margin-bottom: 14pt; }
 .hdr-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10pt; }
@@ -106,12 +106,12 @@ section { break-inside: auto; }
 .pair .k { color: #121412; font-weight: 700; text-transform: uppercase; font-size: 9.5pt; }
 .pair .v { font-weight: 400; text-align: end; overflow-wrap: anywhere; }
 /* Clean executive table styling: generous padding so text never touches borders. */
-table { width: 100%; border-collapse: collapse; font-size: ${doc.landscape ? '7.4pt' : '9pt'}; font-variant-numeric: tabular-nums; }
+table { width: 100%; max-width: 100%; border-collapse: collapse; font-size: ${doc.landscape ? '6.9pt' : '9pt'}; font-variant-numeric: tabular-nums; }
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
 table.sheet th.n { text-align: end; }
-table.sheet th { text-align: start; background: #1E293B; color: #FFFFFF; font-weight: 700; text-transform: uppercase; letter-spacing: 0.035em; font-size: ${doc.landscape ? '6.6pt' : '7.8pt'}; padding: ${doc.landscape ? '5.5pt 4.5pt' : '6.5pt 7.5pt'}; border: 0.6pt solid #1E293B; line-height: 1.3; vertical-align: middle; }
-table.sheet td { padding: ${doc.landscape ? '4.5pt 4pt' : '5.5pt 7pt'}; border: 0.6pt solid #E2E8F0; color: #1E293B; vertical-align: middle; line-height: 1.38; overflow-wrap: break-word; }
+table.sheet th { text-align: start; background: #1E293B; color: #FFFFFF; font-weight: 700; text-transform: uppercase; letter-spacing: 0.035em; font-size: ${doc.landscape ? '6.6pt' : '7.8pt'}; padding: ${doc.landscape ? '5pt 3.5pt' : '6.5pt 7.5pt'}; border: 0.6pt solid #1E293B; line-height: 1.3; vertical-align: middle; }
+table.sheet td { padding: ${doc.landscape ? '4.2pt 3.5pt' : '5.5pt 7pt'}; border: 0.6pt solid #E2E8F0; color: #1E293B; vertical-align: middle; line-height: 1.38; overflow-wrap: break-word; }
 table.sheet tbody tr:nth-child(even) td { background: #F8FAFC; }
 table.sheet td.nw, table.sheet th.nw { white-space: nowrap; }
 table.sheet td.n { white-space: nowrap; text-align: end; }
@@ -128,12 +128,12 @@ table.grid.compact td:last-child { width: auto; min-width: 32pt; text-align: cen
 /* Spacing letters apart breaks joined Urdu script. */
 [dir=rtl] .company, [dir=rtl] h2, [dir=rtl] th, [dir=rtl] .k, [dir=rtl] .aside-label { letter-spacing: 0; }
 .sub { font-size: 8.5pt; color: #4B5165; margin-top: 1.5pt; }
-.totals-wrap { display: flex; flex-direction: column; align-items: flex-end; break-inside: avoid; }
-.totals-wrap.with-note { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 18pt; margin-top: 12pt; }
-.totals-note { font-size: 8.5pt; color: #4B5165; line-height: 1.5; max-width: 56%; }
+.totals-wrap { display: flex; flex-direction: column; align-items: flex-end; break-inside: avoid; margin-top: 22pt; }
+.totals-wrap.with-note { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 22pt; margin-top: 26pt; padding-top: 14pt; border-top: 1pt dashed #CBD5E1; }
+.totals-note { font-size: 7.8pt; color: #334155; line-height: 1.65; max-width: 54%; background: #F8FAFC; border-left: 3pt solid #1E293B; padding: 9pt 12pt; border-radius: 3pt; }
 table.totals { width: 58%; margin-top: 10pt; }
 .totals-wrap.with-note table.totals { margin-top: 0; }
-table.totals.compact { width: 32%; min-width: 220pt; }
+table.totals.compact { width: 34%; min-width: 215pt; border: 0.75pt solid #CBD5E1; }
 table.totals th { width: 54%; text-align: start; text-transform: uppercase; letter-spacing: 0.02em; font-weight: 700; font-size: 8.2pt; color: #334155; padding: 5.5pt 8pt; border: 0.6pt solid #CBD5E1; background: #F8FAFC; line-height: 1.3; }
 table.totals td { padding: 5.5pt 8pt; border: 0.6pt solid #CBD5E1; color: #0F172A; font-size: 8.8pt; line-height: 1.3; }
 table.totals tr.first-bold td { font-weight: 700; }
@@ -198,7 +198,7 @@ export function reportToDocument(report: ReportResult, title: string, subtitle: 
     const cols = report.columns;
     const numeric = cols.flatMap((c, i) => (c.type === 'money' ? [i] : []));
     const bold = cols.flatMap((c, i) => (c.key === 'profit' ? [i] : []));
-    const nowrap = cols.flatMap((c, i) => (c.type === 'date' || c.key === 'vehicle' || c.key === 'profit' || c.key === 'dieselText' ? [i] : []));
+    const nowrap = cols.flatMap((c, i) => (c.type === 'date' || c.key === 'vehicle' || c.key === 'profit' ? [i] : []));
     const rows = report.rows.map((row) => cols.map((c) => {
       const val = row[c.key];
       if (c.type === 'money') return plainMoney(Number(val ?? 0));
@@ -215,7 +215,7 @@ export function reportToDocument(report: ReportResult, title: string, subtitle: 
       ...costs.map((x): [string, string] => [x.text ?? t(x.label), x.empty ? '—' : plainMoney(Math.abs(x.value))]),
       ['Net Profit (Final)', plainMoney(bachat)],
     ];
-    const note = `${t('report.monthlyFormula1')}\n${t('report.monthlyFormula2')}`;
+    const note = `Trip Net Profit = Market + Return − Diesel − Oil − Trip Expenses\nFinal Net Profit = Net Profit − Monthly Costs (Salary, Tyre, Munshiyana, Spare Parts, etc.)`;
     const badge = opts?.vehicle ? `${t('report.vehicleLabel')} ${opts.vehicle}` : undefined;
     return {
       title: t('report.monthlyReport'),

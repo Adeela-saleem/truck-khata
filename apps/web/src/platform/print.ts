@@ -90,8 +90,10 @@ export async function printDocument(doc: PrintDocument, company: Company, lang: 
   const landscape = !!doc.landscape;
   const pageW = landscape ? PAGE.h : PAGE.w;
   const pageH = landscape ? PAGE.w : PAGE.h;
-  const contentW = pageW - PAGE.mx * 2;
-  const contentH = pageH - PAGE.my * 2;
+  const mx = landscape ? 7 : PAGE.mx;
+  const my = landscape ? 9 : PAGE.my;
+  const contentW = pageW - mx * 2;
+  const contentH = pageH - my * 2;
   const widthPx = Math.round(contentW * PX_PER_MM);
   const pageHeightPx = contentH * PX_PER_MM;
 
@@ -132,9 +134,10 @@ export async function printDocument(doc: PrintDocument, company: Company, lang: 
     // A little room under the last line so the footer is never clipped.
     body.style.paddingBottom = '8px';
     frame.style.height = `${Math.ceil(d.documentElement.scrollHeight) + 50}px`;
+    const captureW = Math.max(widthPx, Math.ceil(body.scrollWidth));
     const totalPx = Math.ceil(Math.max(body.scrollHeight, body.getBoundingClientRect().height));
     const points = breakPoints(body);
-    const content = await html2canvas(body, { scale: SCALE, backgroundColor: '#ffffff', width: widthPx, windowWidth: widthPx, height: totalPx, windowHeight: totalPx, useCORS: true, logging: false, onclone: fontsReady });
+    const content = await html2canvas(body, { scale: SCALE, backgroundColor: '#ffffff', width: captureW, windowWidth: captureW, height: totalPx, windowHeight: totalPx, useCORS: true, logging: false, onclone: fontsReady });
 
     // Cut pages at the last row edge that fits; fall back to a hard cut for a row taller than a page.
     const cuts: number[] = [0];
@@ -147,7 +150,7 @@ export async function printDocument(doc: PrintDocument, company: Company, lang: 
     cuts.push(totalPx);
 
     const pdf = new jsPDF({ orientation: landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4', compress: true });
-    const mmPerPx = contentW / widthPx;
+    const mmPerPx = contentW / captureW;
     for (let i = 0; i < cuts.length - 1; i++) {
       if (i > 0) pdf.addPage();
       const y0 = Math.round(cuts[i] * SCALE);
@@ -157,12 +160,12 @@ export async function printDocument(doc: PrintDocument, company: Company, lang: 
       slice.width = content.width;
       slice.height = h;
       slice.getContext('2d')!.drawImage(content, 0, y0, content.width, h, 0, 0, content.width, h);
-      pdf.addImage(slice.toDataURL('image/jpeg', 0.92), 'JPEG', PAGE.mx, PAGE.my, contentW, (h / SCALE) * mmPerPx, undefined, 'FAST');
-      if (watermark) pdf.addImage(watermark, 'PNG', PAGE.mx, PAGE.my, contentW, contentH, 'wm', 'FAST');
+      pdf.addImage(slice.toDataURL('image/jpeg', 0.92), 'JPEG', mx, my, contentW, (h / SCALE) * mmPerPx, undefined, 'FAST');
+      if (watermark) pdf.addImage(watermark, 'PNG', mx, my, contentW, contentH, 'wm', 'FAST');
       if (cuts.length > 2) {
         pdf.setFontSize(8);
         pdf.setTextColor(120);
-        pdf.text(`${i + 1} / ${cuts.length - 1}`, pageW - PAGE.mx, pageH - PAGE.my / 2, { align: 'right' });
+        pdf.text(`${i + 1} / ${cuts.length - 1}`, pageW - mx, pageH - my / 2, { align: 'right' });
       }
     }
     pdf.save(`${fileName(doc)}.pdf`);
