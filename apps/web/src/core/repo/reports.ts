@@ -63,21 +63,41 @@ async function cycleReport(db: Db, kind: 'cycles' | 'confirmed' | 'provisional',
   };
 }
 
+const fmtAmt = (paisa: number) => {
+  const abs = Math.abs(paisa);
+  const frac = abs % 100;
+  const whole = String(Math.trunc(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${paisa < 0 ? '-' : ''}${whole}${frac ? `.${String(frac).padStart(2, '0')}` : ''}`;
+};
+
+const isDieselCat = (name: string) => /diesel|ڈیزل/i.test(name);
+const isOilCat = (name: string) => /oil|mobil|lubricant|آئل/i.test(name);
+
 /**
  * Per-trip row for the monthly vehicle sheet:
- * - Strictly outward station & outward broker (no return station / return broker names).
- * - First 3 expense entries shown as separate columns; everything below them goes into Trip expenses.
+ * - Fixed expense columns: Diesel (shows e.g. 5L = Rs 1,000), Oil, Other Expense (Name = Rs), Trip Expenses.
+ * - Separate Litres column is removed.
  */
 function tripColumns(v: CaseView) {
   const st = sheetTotals(v);
   const out = v.adaOutward[0];
   const ret = v.adaReturn[0];
-  const first3 = v.expenses.slice(0, 3);
-  const exp1 = first3[0]?.amount ?? 0;
-  const exp2 = first3[1]?.amount ?? 0;
-  const exp3 = first3[2]?.amount ?? 0;
-  const dieselEntry = v.expenses.find((e) => e.category.trim().toLowerCase().includes('diesel')) ?? first3[0];
-  const litres = dieselEntry?.quantity ? (Number(dieselEntry.quantity.replace(/,/g, '')) || 0) : 0;
+  const dieselRows = v.expenses.filter((e) => isDieselCat(e.category));
+  const oilRows = v.expenses.filter((e) => !isDieselCat(e.category) && isOilCat(e.category));
+  const otherRows = v.expenses.filter((e) => !isDieselCat(e.category) && !isOilCat(e.category));
+
+  const dieselAmt = sum(dieselRows.map((e) => e.amount));
+  const dieselLitres = dieselRows.reduce((n, e) => n + (Number(String(e.quantity ?? '').replace(/,/g, '')) || 0), 0);
+  const oilAmt = sum(oilRows.map((e) => e.amount));
+  const otherAmt = sum(otherRows.map((e) => e.amount));
+
+  const dieselText = dieselLitres > 0
+    ? `${dieselLitres.toLocaleString('en-US')}L = Rs ${fmtAmt(dieselAmt)}`
+    : (dieselAmt > 0 ? `Rs ${fmtAmt(dieselAmt)}` : '—');
+  const otherText = otherRows.length
+    ? otherRows.map((e) => `${e.category.trim() || 'Other'} = Rs ${fmtAmt(e.amount)}`).join(', ')
+    : '—';
+
   return {
     outwardDate: v.outward?.trip_date ?? out?.entry_date ?? null,
     returnDate: v.returnLeg?.trip_date ?? ret?.entry_date ?? null,
@@ -88,13 +108,13 @@ function tripColumns(v: CaseView) {
     returnBroker: v.returnLeg?.party_name ?? ret?.party_name ?? null,
     market: st.outwardFreight,
     returnFreight: st.returnFreight,
-    returnCommission: sum(v.adaReturn.map((a) => a.commission)),
-    litres: litres ? String(litres) : null,
-    exp1,
-    exp2,
-    exp3,
-    // Everything from the 4th expense entry onward, plus counted bills.
-    tripExp: st.expenses - exp1 - exp2 - exp3,
+    dieselAmt,
+    dieselLitres,
+    dieselText,
+    oilAmt,
+    otherAmt,
+    otherText,
+    tripExp: st.expenses,
     profit: st.profit,
   };
 }
@@ -119,29 +139,20 @@ export async function tripSheetReport(db: Db, cycles: CycleRow[], showVehicle: b
     .map((v, i) => ({ caseNo: cycles[i].caseNo, vehicle: cycles[i].vehicle, ...tripColumns(v) }))
     .sort((a, b) => (a.outwardDate ?? '').localeCompare(b.outwardDate ?? ''));
 
-  const pickExpenseName = (idx: number) => {
-    for (const v of views) {
-      const name = v.expenses[idx]?.category?.trim();
-      if (name) return name;
-    }
-    return undefined;
-  };
-  const exp1Text = pickExpenseName(0);
-  const exp2Text = pickExpenseName(1);
-  const exp3Text = pickExpenseName(2);
-  const hasExp3 = rows.some((r) => r.exp3 !== 0) || Boolean(exp3Text);
-
-  const litres = rows.reduce((n, r) => n + (Number(r.litres) || 0), 0);
-  const exp1Sum = sum(rows.map((r) => r.exp1));
-  const exp2Sum = sum(rows.map((r) => r.exp2));
-  const exp3Sum = sum(rows.map((r) => r.exp3));
+  const dieselLitresSum = rows.reduce((n, r) => n + r.dieselLitres, 0);
+  const dieselSum = sum(rows.map((r) => r.dieselAmt));
+  const oilSum = sum(rows.map((r) => r.oilAmt));
+  const otherSum = sum(rows.map((r) => r.otherAmt));
   const tripExpSum = sum(rows.map((r) => r.tripExp));
+  const dieselFoot = dieselLitresSum > 0
+    ? `${dieselLitresSum.toLocaleString('en-US')}L = Rs ${fmtAmt(dieselSum)}`
+    : `Rs ${fmtAmt(dieselSum)}`;
 
   const totals: ReportTotal[] = [
     { label: 'report.totalFreight', value: sum(rows.map((r) => r.market + r.returnFreight)) },
-    { label: 'expenseType.diesel', text: exp1Text, value: exp1Sum },
-    { label: 'expenseType.oil', text: exp2Text, value: exp2Sum },
-    ...(hasExp3 ? [{ label: 'report.other', text: exp3Text, value: exp3Sum }] : []),
+    { label: 'expenseType.diesel', value: dieselSum },
+    { label: 'expenseType.oil', value: oilSum },
+    { label: 'report.other', text: 'Other Expense', value: otherSum },
     { label: 'report.tripExpenses', value: tripExpSum },
     { label: 'report.grossProfit', value: sum(rows.map((r) => r.profit)), tone: 'good' },
   ];
@@ -153,18 +164,18 @@ export async function tripSheetReport(db: Db, cycles: CycleRow[], showVehicle: b
       col('outwardDate', 'report.outwardDate', 'date'), col('returnDate', 'report.returnDate', 'date'),
       col('weight', 'fields.weight'), col('station', 'report.outwardStation'), col('returnStation', 'report.returnStation'), col('broker', 'trip.outwardBroker'), col('returnBroker', 'trip.returnBroker'),
       col('market', 'trip.market', 'money'), col('returnFreight', 'trip.returnLoad', 'money'),
-      col('litres', 'fields.litres'),
-      col('exp1', 'expenseType.diesel', 'money', exp1Text),
-      col('exp2', 'expenseType.oil', 'money', exp2Text),
-      ...(hasExp3 ? [col('exp3', 'report.other', 'money', exp3Text)] : []),
-      col('tripExp', 'report.tripExpenses', 'money'),
+      col('dieselText', 'expenseType.diesel', 'text', 'Diesel'),
+      col('oilAmt', 'expenseType.oil', 'money', 'Oil'),
+      col('otherText', 'report.other', 'text', 'Other Expense'),
+      col('tripExp', 'report.tripExpenses', 'money', 'Trip Expenses'),
       col('profit', 'fields.profit', 'money'),
     ],
     rows,
     foot: {
       caseNo: 'report.footTotal', market: sum(rows.map((r) => r.market)), returnFreight: sum(rows.map((r) => r.returnFreight)),
-      litres: litres ? String(litres) : null,
-      exp1: exp1Sum, exp2: exp2Sum, ...(hasExp3 ? { exp3: exp3Sum } : {}),
+      dieselText: dieselFoot,
+      oilAmt: oilSum,
+      otherText: otherSum > 0 ? `Rs ${fmtAmt(otherSum)}` : '—',
       tripExp: tripExpSum, profit: sum(rows.map((r) => r.profit)),
     },
     totals,

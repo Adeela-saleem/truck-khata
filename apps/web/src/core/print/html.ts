@@ -84,7 +84,7 @@ ${face('PrintUrdu', 400, fonts.urdu)}${face('PrintUrdu', 700, fonts.urduBold)}
 @page { size: A4${doc.landscape ? ' landscape' : ''}; margin: ${doc.landscape ? '9mm 7mm' : '14mm 12mm'}; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #fff; }
-body { font-family: ${lang === 'ur' ? `'PrintUrdu', 'PrintLatin'` : `'PrintLatin', 'PrintUrdu'`}, Arial, sans-serif; color: #15192B; font-size: 11.5pt; line-height: ${lang === 'ur' ? 2 : 1.4}; }
+body { font-family: ${lang === 'ur' ? `'PrintUrdu', 'PrintLatin'` : `'PrintLatin', 'Segoe UI', 'Inter', Arial`}, sans-serif; color: #0F172A; font-size: 10.5pt; line-height: ${lang === 'ur' ? 1.95 : 1.42}; -webkit-font-smoothing: antialiased; }
 .wm { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 0; pointer-events: none; }
 .wm-logo { max-width: 60%; max-height: 45%; opacity: 0.08; }
 .wm-text { font-size: 60pt; font-weight: 700; opacity: 0.06; transform: rotate(-28deg); text-align: center; line-height: 1.6; }
@@ -105,18 +105,17 @@ section { break-inside: auto; }
 .pair { display: flex; justify-content: space-between; gap: 10pt; border-bottom: 0.75pt solid #8E939E; padding: 3pt 2pt; break-inside: avoid; }
 .pair .k { color: #121412; font-weight: 700; text-transform: uppercase; font-size: 9.5pt; }
 .pair .v { font-weight: 400; text-align: end; overflow-wrap: anywhere; }
-/* Ruled like the company's spreadsheet: grey header band, bold headings, every cell boxed. */
-table { width: 100%; border-collapse: collapse; font-size: ${doc.landscape ? '7.2pt' : '9.5pt'}; }
-${doc.landscape ? `table.sheet th { font-size: 6.4pt !important; padding: 3pt 3pt !important; line-height: 1.15; }
-table.sheet td { font-size: 7pt !important; padding: 2.8pt 3pt !important; line-height: 1.2; word-break: break-word; }
-table.sheet td.nw, table.sheet th.nw { white-space: nowrap; }
-table.sheet td.n { white-space: nowrap; }` : ''}
+/* Clean executive table styling: generous padding so text never touches borders. */
+table { width: 100%; border-collapse: collapse; font-size: ${doc.landscape ? '7.4pt' : '9pt'}; font-variant-numeric: tabular-nums; }
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
 table.sheet th.n { text-align: end; }
-table.sheet th { text-align: start; background: #DADBDF; font-weight: 700; text-transform: uppercase; font-size: 8.5pt; padding: 4.5pt 6pt; border: 0.75pt solid #6F7480; }
-table.sheet td { padding: 4.5pt 6pt; border: 0.75pt solid #8E939E; vertical-align: middle; overflow-wrap: anywhere; }
-table.sheet tfoot td { font-weight: 700; background: #EEEFF2; border-top: 1.2pt solid #121412; }
+table.sheet th { text-align: start; background: #EEF2F7; color: #0F172A; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; font-size: ${doc.landscape ? '6.6pt' : '7.8pt'}; padding: ${doc.landscape ? '5pt 4pt' : '6pt 7pt'}; border: 0.6pt solid #CBD5E1; border-bottom: 1.2pt solid #334155; line-height: 1.3; vertical-align: middle; }
+table.sheet td { padding: ${doc.landscape ? '4.5pt 4pt' : '5.5pt 7pt'}; border: 0.6pt solid #E2E8F0; color: #1E293B; vertical-align: middle; line-height: 1.38; overflow-wrap: break-word; }
+table.sheet tbody tr:nth-child(even) td { background: #F8FAFC; }
+table.sheet td.nw, table.sheet th.nw { white-space: nowrap; }
+table.sheet td.n { white-space: nowrap; text-align: end; }
+table.sheet tfoot td { font-weight: 700; color: #0F172A; background: #EEF2F7; border-top: 1.2pt solid #334155; border-bottom: 1pt solid #334155; padding: ${doc.landscape ? '5pt 4pt' : '6pt 7pt'}; }
 table.grid td { padding: 4pt 8pt; border: 0.75pt solid #8E939E; }
 table.grid td:first-child { font-weight: 700; text-transform: uppercase; background: #EEEFF2; width: 22%; font-size: 9pt; }
 table.grid.compact { width: auto; min-width: 0; border-collapse: collapse; }
@@ -135,10 +134,10 @@ table.grid.compact td:last-child { width: auto; min-width: 32pt; text-align: cen
 table.totals { width: 58%; margin-top: 10pt; }
 .totals-wrap.with-note table.totals { margin-top: 0; }
 table.totals.compact { width: 32%; min-width: 220pt; }
-table.totals th { width: 52%; text-align: start; text-transform: uppercase; font-weight: 700; font-size: 9pt; padding: 4.5pt 7pt; border: 0.75pt solid #8E939E; background: #EEEFF2; }
-table.totals td { padding: 4.5pt 7pt; border: 0.75pt solid #8E939E; }
+table.totals th { width: 54%; text-align: start; text-transform: uppercase; letter-spacing: 0.02em; font-weight: 700; font-size: 8.2pt; color: #334155; padding: 5.5pt 8pt; border: 0.6pt solid #CBD5E1; background: #F8FAFC; line-height: 1.3; }
+table.totals td { padding: 5.5pt 8pt; border: 0.6pt solid #CBD5E1; color: #0F172A; font-size: 8.8pt; line-height: 1.3; }
 table.totals tr.first-bold td { font-weight: 700; }
-table.totals tr.result th, table.totals tr.result td { border-top: 1.4pt solid #121412; font-size: 11pt; font-weight: 700; background: #E3E4E8; }
+table.totals tr.result th, table.totals tr.result td { border-top: 1.4pt solid #0F172A; font-size: 10pt; font-weight: 700; color: #0F172A; background: #EEF2F7; }
 /* Two-column sheets: the amount column lines up with the grid's right column and the totals values. */
 table.sheet.two td:last-child, table.sheet.two th:last-child, table.grid:not(.compact) td:last-child { width: 28%; }
 .note { font-size: 9.5pt; color: #4B5165; }
@@ -193,19 +192,17 @@ export function reportToDocument(report: ReportResult, title: string, subtitle: 
       outwardDate: 'fields.date',
       returnDate: 'fields.date',
       returnFreight: 'report.shortReturn',
-      litres: 'report.shortLitre',
       tripExp: 'report.shortTripExp',
       profit: 'report.shortProfit',
     };
     const cols = report.columns;
-    const numeric = cols.flatMap((c, i) => (c.type === 'money' || c.key === 'litres' ? [i] : []));
+    const numeric = cols.flatMap((c, i) => (c.type === 'money' ? [i] : []));
     const bold = cols.flatMap((c, i) => (c.key === 'profit' ? [i] : []));
-    const nowrap = cols.flatMap((c, i) => (c.type === 'date' || c.key === 'vehicle' || c.key === 'profit' ? [i] : []));
+    const nowrap = cols.flatMap((c, i) => (c.type === 'date' || c.key === 'vehicle' || c.key === 'profit' || c.key === 'dieselText' ? [i] : []));
     const rows = report.rows.map((row) => cols.map((c) => {
       const val = row[c.key];
       if (c.type === 'money') return plainMoney(Number(val ?? 0));
       if (c.type === 'date') return shortDate(val as string | null);
-      if (c.key === 'litres') return groupNum(val as string | null);
       if (c.key === 'weight' && typeof val === 'string') return val.replace(/\s*\/\s*/g, '/');
       return val === null || val === undefined || val === '' ? '—' : String(val);
     }));
@@ -225,7 +222,7 @@ export function reportToDocument(report: ReportResult, title: string, subtitle: 
       asideLabel: opts?.monthLabel ? t('report.monthLabel') : undefined,
       aside: opts?.monthLabel,
       sections: [
-        { type: 'table', head: cols.map((c) => c.text ?? t(labelMap[c.key] ?? c.label)), rows, numeric, bold, nowrap },
+        { type: 'table', head: cols.map((c) => c.text ?? t(labelMap[c.key] ?? c.label)), rows, foot: report.foot ? cols.map((c, i) => { const v = report.foot?.[c.key]; if (i === 0 && typeof v === 'string') return t(v); if (c.type === 'money') return v === null || v === undefined ? '' : plainMoney(Number(v)); return v === null || v === undefined ? '' : String(v); }) : undefined, numeric, bold, nowrap },
         { type: 'totals', totals, note, compact: true, firstBold: true },
       ],
       landscape: true,
