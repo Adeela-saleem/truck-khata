@@ -113,7 +113,7 @@ function tripColumns(v: CaseView) {
   return {
     outwardDate: v.outward?.trip_date ?? out?.entry_date ?? null,
     returnDate: v.returnLeg?.trip_date ?? ret?.entry_date ?? null,
-    weight: [out?.weight ?? v.outward?.weight, ret?.weight ?? v.returnLeg?.weight].filter(Boolean).join(' / ') || null,
+    weight: (() => { const ow = (out?.weight ?? v.outward?.weight ?? '').trim(); const rw = (ret?.weight ?? v.returnLeg?.weight ?? '').trim(); if (ow && rw) return `${ow} / ${rw}`; if (ow) return `${ow} / —`; if (rw) return `— / ${rw}`; return null; })(),
     station: outStationText,
     returnStation: retStationText,
     market: st.outwardFreight,
@@ -161,9 +161,9 @@ export async function tripSheetReport(db: Db, cycles: CycleRow[], showVehicle: b
     { label: 'report.totalFreight', value: sum(rows.map((r) => r.market + r.returnFreight)) },
     { label: 'expenseType.diesel', value: dieselSum },
     { label: 'expenseType.oil', value: oilSum },
-    ...(hasOther ? [{ label: 'report.other', text: 'Other Expense', value: otherSum }] : []),
     { label: 'report.tripExpenses', value: tripExpSum },
-    { label: 'report.grossProfit', value: sum(rows.map((r) => r.profit)), tone: 'good' },
+    ...(hasOther ? [{ label: 'report.other', text: 'Other Expense', value: otherSum }] : []),
+    { label: 'report.grossProfit', text: 'Net Profit', value: sum(rows.map((r) => r.profit)), tone: 'good' },
   ];
 
   return {
@@ -179,9 +179,9 @@ export async function tripSheetReport(db: Db, cycles: CycleRow[], showVehicle: b
       col('returnText', 'trip.returnLoad', 'text', 'Return'),
       col('dieselText', 'expenseType.diesel', 'text', 'Diesel'),
       col('oilAmt', 'expenseType.oil', 'money', 'Oil'),
-      ...(hasOther ? [col('otherText', 'report.other', 'text', 'Other Expense')] : []),
       col('tripExp', 'report.tripExpenses', 'money', 'Trip Expenses'),
-      col('profit', 'fields.profit', 'money'),
+      ...(hasOther ? [col('otherText', 'report.other', 'text', 'Other Expense')] : []),
+      col('profit', 'fields.profit', 'money', 'Net Profit'),
     ],
     rows,
     totals,

@@ -89,16 +89,16 @@ body { font-family: ${lang === 'ur' ? `'PrintUrdu', 'PrintLatin'` : `'PrintLatin
 .wm-logo { max-width: 60%; max-height: 45%; opacity: 0.08; }
 .wm-text { font-size: 60pt; font-weight: 700; opacity: 0.06; transform: rotate(-28deg); text-align: center; line-height: 1.6; }
 main { position: relative; z-index: 1; }
-header { border-bottom: 1.5pt solid #121412; padding-bottom: 9pt; margin-bottom: 13pt; }
-.hdr-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 10pt; }
-.hdr-left { font-size: 9.5pt; font-weight: 700; color: #121412; text-align: start; white-space: nowrap; }
-.hdr-right { font-size: 9.5pt; font-weight: 700; color: #121412; text-align: end; white-space: nowrap; }
-.company { font-size: 16pt; font-weight: 700; color: #121412; text-align: center; letter-spacing: 0.01em; line-height: 1.2; }
-.contact { font-size: 8.8pt; color: #3D4250; margin-top: 2pt; text-align: center; line-height: 1.3; }
-.hdr-title { text-align: center; margin-top: 9pt; }
-h1 { font-size: 15pt; font-weight: 700; margin: 0; color: #121412; line-height: 1.2; }
-.generated { font-size: 9pt; color: #3D4250; margin-top: 2pt; text-align: center; line-height: 1.2; }
-.subtitle { font-size: 9.5pt; color: #4B5165; margin-top: 2pt; text-align: center; }
+header { border-top: 4pt solid #0F172A; border-bottom: 1.2pt solid #CBD5E1; padding: 10pt 0 11pt; margin-bottom: 14pt; }
+.hdr-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10pt; }
+.hdr-left { font-size: 8.8pt; font-weight: 700; color: #1E293B; text-align: start; white-space: nowrap; }
+.hdr-right { font-size: 8.8pt; font-weight: 700; color: #1E293B; text-align: end; white-space: nowrap; }
+.company { font-size: 16.5pt; font-weight: 700; color: #0F172A; text-align: center; letter-spacing: 0.015em; line-height: 1.2; }
+.contact { font-size: 8.6pt; color: #475569; margin-top: 3pt; text-align: center; line-height: 1.35; }
+.hdr-title { text-align: center; margin-top: 10pt; }
+h1 { display: inline-block; font-size: 12.5pt; font-weight: 700; margin: 0; padding: 3pt 14pt; background: #F1F5F9; border: 0.75pt solid #CBD5E1; border-radius: 99px; color: #0F172A; letter-spacing: 0.03em; text-transform: uppercase; line-height: 1.25; }
+.generated { font-size: 8.6pt; color: #64748B; margin-top: 4pt; text-align: center; line-height: 1.25; }
+.subtitle { font-size: 9pt; color: #334155; margin-top: 2pt; text-align: center; }
 h2 { font-size: 11pt; margin: 14pt 0 5pt; color: #121412; text-transform: uppercase; letter-spacing: 0.02em; break-after: avoid; }
 section { break-inside: auto; }
 .pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18pt; border-top: 0.75pt solid #8E939E; }
@@ -110,7 +110,7 @@ table { width: 100%; border-collapse: collapse; font-size: ${doc.landscape ? '7.
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
 table.sheet th.n { text-align: end; }
-table.sheet th { text-align: start; background: #EEF2F7; color: #0F172A; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; font-size: ${doc.landscape ? '6.6pt' : '7.8pt'}; padding: ${doc.landscape ? '5pt 4pt' : '6pt 7pt'}; border: 0.6pt solid #CBD5E1; border-bottom: 1.2pt solid #334155; line-height: 1.3; vertical-align: middle; }
+table.sheet th { text-align: start; background: #1E293B; color: #FFFFFF; font-weight: 700; text-transform: uppercase; letter-spacing: 0.035em; font-size: ${doc.landscape ? '6.6pt' : '7.8pt'}; padding: ${doc.landscape ? '5.5pt 4.5pt' : '6.5pt 7.5pt'}; border: 0.6pt solid #1E293B; line-height: 1.3; vertical-align: middle; }
 table.sheet td { padding: ${doc.landscape ? '4.5pt 4pt' : '5.5pt 7pt'}; border: 0.6pt solid #E2E8F0; color: #1E293B; vertical-align: middle; line-height: 1.38; overflow-wrap: break-word; }
 table.sheet tbody tr:nth-child(even) td { background: #F8FAFC; }
 table.sheet td.nw, table.sheet th.nw { white-space: nowrap; }
@@ -203,16 +203,17 @@ export function reportToDocument(report: ReportResult, title: string, subtitle: 
       const val = row[c.key];
       if (c.type === 'money') return plainMoney(Number(val ?? 0));
       if (c.type === 'date') return shortDate(val as string | null);
-      if (c.key === 'weight' && typeof val === 'string') return val.replace(/\s*\/\s*/g, '/');
+      if (c.key === 'weight' && typeof val === 'string') return val.replace(/\s*\/\s*/g, ' / ');
       return val === null || val === undefined || val === '' ? '—' : String(val);
     }));
     const gross = report.totals.find((x) => x.label === 'report.grossProfit')?.value ?? 0;
+    const profitRowLabel = 'Net Profit';
     const bachat = report.totals.find((x) => x.label === 'report.bachat')?.value ?? 0;
     const costs = report.totals.filter((x) => x.cost || x.label === '');
     const totals: [string, string][] = [
-      [t('report.shortTotal'), plainMoney(gross)],
+      [profitRowLabel, plainMoney(gross)],
       ...costs.map((x): [string, string] => [x.text ?? t(x.label), x.empty ? '—' : plainMoney(Math.abs(x.value))]),
-      [t('report.shortProfit'), plainMoney(bachat)],
+      ['Net Profit (Final)', plainMoney(bachat)],
     ];
     const note = `${t('report.monthlyFormula1')}\n${t('report.monthlyFormula2')}`;
     const badge = opts?.vehicle ? `${t('report.vehicleLabel')} ${opts.vehicle}` : undefined;
