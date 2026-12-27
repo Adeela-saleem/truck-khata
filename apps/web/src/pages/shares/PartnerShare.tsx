@@ -311,7 +311,7 @@ export default function PartnerShare() {
                 <button
                   type="button"
                   onClick={async () => {
-                    if (await confirm({ title: 'Delete ledger?', message: `Delete "${summary.ledger.name}" and all its share/payment entries?` })) {
+                    if (await confirm('Delete ledger?', `Delete "${summary.ledger.name}" and all its share/payment entries?`, 'Delete', 'danger')) {
                       await deletePartnerLedger(db, summary.ledger.id);
                       setSelectedId('');
                       toast.success('Ledger deleted');
@@ -462,7 +462,7 @@ export default function PartnerShare() {
                                 type="button"
                                 aria-label="Delete entry"
                                 onClick={async () => {
-                                  if (await confirm({ title: 'Delete entry?', message: 'Remove this entry from the partner ledger?' })) {
+                                  if (await confirm('Delete entry?', 'Remove this entry from the partner ledger?', 'Delete', 'danger')) {
                                     await deletePartnerEntry(db, e.id);
                                     toast.success('Entry deleted');
                                     bump();
