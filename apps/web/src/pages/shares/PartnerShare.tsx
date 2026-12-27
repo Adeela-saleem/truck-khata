@@ -195,15 +195,32 @@ export default function PartnerShare() {
   const activeNetProfit = profitOverride.trim() !== '' ? (parseMoney(profitOverride) ?? 0) : autoNetProfit;
   const totalPct = splits.reduce((s, r) => s + (Number(r.pct) || 0), 0);
 
-  // All known partner names (from current split inputs + saved ledger entries)
+  // Partner names for payment & PDF dropdowns:
+  // Active split partners + unsettled former partners (settled former partners stay in History only!)
   const partnerNames = useMemo(() => {
-    const set = new Set<string>();
-    for (const s of splits) if (s.name.trim()) set.add(s.name.trim());
+    const map = new Map<string, string>();
+    for (const s of splits) {
+      const n = s.name.trim();
+      if (n) map.set(n.toLowerCase(), n);
+    }
     for (const e of summary?.entries ?? []) {
       const p = parseEntryPartner(e).partner;
-      if (p) set.add(p);
+      if (!p) continue;
+      const key = p.trim().toLowerCase();
+      if (!map.has(key)) map.set(key, p.trim());
     }
-    return [...set];
+    // Filter out former partners whose balance is already settled (Rs 0)
+    const activeSet = new Set(splits.map((s) => s.name.trim().toLowerCase()).filter(Boolean));
+    const balMap = new Map<string, number>();
+    for (const e of summary?.entries ?? []) {
+      const p = parseEntryPartner(e).partner;
+      if (!p) continue;
+      const key = p.trim().toLowerCase();
+      balMap.set(key, (balMap.get(key) ?? 0) + e.share_amount - e.paid_amount);
+    }
+    return [...map.entries()]
+      .filter(([key]) => activeSet.has(key) || (balMap.get(key) ?? 0) !== 0)
+      .map(([, name]) => name);
   }, [splits, summary?.entries]);
 
   // Payment form with partner dropdown
@@ -367,20 +384,54 @@ export default function PartnerShare() {
     bump();
   };
 
+  const activePartnerKeySet = useMemo(
+    () => new Set(splits.map((s) => s.name.trim().toLowerCase()).filter(Boolean)),
+    [splits],
+  );
+
   // Per-partner breakdown totals (computed live from the single unified ledger!)
-  const partnerTotals = useMemo(() => {
-    const map = new Map<string, { name: string; share: number; paid: number }>();
+  // Tracks fresh account cycle: if a partner settled to Rs 0 and is later re-added,
+  // their card starts fresh from the new entries after settlement (past rows stay in history).
+  const allPartnerTotals = useMemo(() => {
+    const map = new Map<string, { name: string; share: number; paid: number; remaining: number; isActive: boolean }>();
     for (const e of summary?.entries ?? []) {
       const { partner } = parseEntryPartner(e);
       if (!partner) continue;
-      const key = partner;
-      const cur = map.get(key) ?? { name: key, share: 0, paid: 0 };
+      const key = partner.trim().toLowerCase();
+      const cur = map.get(key) ?? {
+        name: partner.trim(),
+        share: 0,
+        paid: 0,
+        remaining: 0,
+        isActive: activePartnerKeySet.has(key),
+      };
+      // If previous account was fully settled (remaining === 0) and a new entry arrives,
+      // start the active account totals fresh while keeping old rows intact in history.
+      if (cur.remaining === 0 && (cur.share > 0 || cur.paid > 0)) {
+        cur.share = 0;
+        cur.paid = 0;
+      }
+      cur.name = partner.trim();
       cur.share += e.share_amount;
       cur.paid += e.paid_amount;
+      cur.remaining = cur.share - cur.paid;
+      cur.isActive = activePartnerKeySet.has(key);
       map.set(key, cur);
     }
-    return [...map.values()].map((p) => ({ ...p, remaining: p.share - p.paid }));
-  }, [summary?.entries]);
+    return [...map.values()];
+  }, [summary?.entries, activePartnerKeySet]);
+
+  // Cards to show: active partners + former partners who still have an unsettled balance (!== 0)
+  const partnerTotals = useMemo(
+    () => allPartnerTotals.filter((p) => p.isActive || p.remaining !== 0),
+    [allPartnerTotals],
+  );
+
+  // Former partners who left the active split but still have an unsettled balance (reminder in Distribution box!)
+  const unsettledFormerPartners = useMemo(
+    () => allPartnerTotals.filter((p) => !p.isActive && p.remaining !== 0),
+    [allPartnerTotals],
+  );
 
   // Per-partner running balance for each row in the unified ledger (prevents partner overlap!)
   const entriesWithPartnerBalance = useMemo(() => {
@@ -413,8 +464,10 @@ export default function PartnerShare() {
     });
 
     const filtered = (summary?.entries ?? []).filter((e) => {
-      if (!isSingle) return true;
-      return parseEntryPartner(e).partner.toLowerCase() === targetPartner.toLowerCase();
+      const pKey = parseEntryPartner(e).partner.trim().toLowerCase();
+      if (isSingle) return pKey === targetPartner.trim().toLowerCase();
+      // In All Partners PDF, show only current active partners (former partners stay private in History / their own PDF)
+      return pKey !== '' && activePartnerKeySet.has(pKey);
     });
 
     const runningByPartner = new Map<string, number>();
@@ -639,6 +692,35 @@ export default function PartnerShare() {
             })}
           </div>
 
+          {unsettledFormerPartners.length > 0 && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 flex flex-col gap-2">
+              <div className="text-[12px] font-semibold text-amber-700 dark:text-amber-300">
+                Unsettled Former Partner{unsettledFormerPartners.length > 1 ? 's' : ''} (reminder only — excluded from current partners' PDF)
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {unsettledFormerPartners.map((fp) => (
+                  <div key={fp.name} className="inline-flex items-center gap-2 rounded-lg border border-amber-500/30 bg-surface px-2.5 py-1 text-[12px]">
+                    <span className="font-semibold text-content">{fp.name}</span>
+                    <span className={fp.remaining > 0 ? 'text-bad font-medium tabular-nums' : 'text-emerald-600 dark:text-emerald-400 font-medium tabular-nums'}>
+                      {fp.remaining > 0 ? `Owed ${formatPKR(fp.remaining)}` : `Overpaid ${formatPKR(Math.abs(fp.remaining))}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPayPartner(fp.name);
+                        if (fp.remaining > 0) setPayAmount(String(fp.remaining / 100));
+                        document.getElementById('partner-payment-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }}
+                      className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 underline hover:opacity-80"
+                    >
+                      Pay
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-line/60">
             <div className="flex flex-wrap items-center gap-3 text-[13px]">
               <span className={`font-medium ${totalPct === 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
@@ -659,7 +741,14 @@ export default function PartnerShare() {
             {partnerTotals.map((p) => (
               <div key={p.name} className="card p-4 flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-[14px] text-content">{p.name}</span>
+                  <span className="font-semibold text-[14px] text-content inline-flex items-center gap-1.5">
+                    {p.name}
+                    {!p.isActive && (
+                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                        Former
+                      </span>
+                    )}
+                  </span>
                   <span className="text-[11px] text-content-muted">{hasVehicle ? `V# ${periodVehicle}` : activeLedger?.name}</span>
                 </div>
                 <div className="flex justify-between text-[12px] text-content-muted">
@@ -677,7 +766,7 @@ export default function PartnerShare() {
         )}
 
         {/* 4. RECORD PAYMENT PAID (with Partner dropdown!) */}
-        <section className="card p-5 flex flex-wrap items-end gap-3">
+        <section id="partner-payment-box" className="card p-5 flex flex-wrap items-end gap-3">
           <div className="flex items-center gap-2 font-semibold text-[14px] text-content w-full">
             <HandCoins size={16} /> Record Payment Paid {hasVehicle ? `· V# ${periodVehicle}` : ''}
           </div>
