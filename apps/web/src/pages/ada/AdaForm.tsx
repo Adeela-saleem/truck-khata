@@ -6,7 +6,9 @@ import { today } from '../../core/domain/dates';
 import { referenceKey } from '../../core/domain/keys';
 import { moneyToInput, parseMoney } from '../../core/domain/money';
 import { AppError } from '../../core/db/core';
-import { createAda, existingAdaForCaseNo, getAda, updateAda } from '../../core/repo/ada';
+import { createAda, existingAdaForCaseNo, getAda, listAda, updateAda } from '../../core/repo/ada';
+import { listBills } from '../../core/repo/bills';
+import { listInsurance } from '../../core/repo/insurance';
 import { partyNames } from '../../core/repo/parties';
 import { useApp, useData } from '../../app/context';
 import { useAdaLabels } from '../../app/fieldLabels';
@@ -46,6 +48,23 @@ export default function AdaForm() {
   const [original, setOriginal] = useState({ caseNo: '', direction: 'outward' as Direction });
   const [receiptCount, setReceiptCount] = useState(0);
   const { data: parties } = useData(partyNames);
+  const { data: tripSuggestions } = useData(async (d) => {
+    const [adas, bills, ins] = await Promise.all([listAda(d, {}), listBills(d, {}), listInsurance(d)]);
+    const vehSet = new Set<string>();
+    for (const v of [...adas.map((a) => a.vehicle), ...bills.map((b) => b.vehicle), ...ins.map((i) => i.vehicle)]) {
+      const clean = v?.trim().toUpperCase();
+      if (clean) vehSet.add(clean);
+    }
+    const placeMap = new Map<string, string>();
+    for (const pl of adas.flatMap((a) => [a.from_place, a.to_place])) {
+      const clean = pl?.trim();
+      if (clean && !placeMap.has(clean.toLowerCase())) placeMap.set(clean.toLowerCase(), clean);
+    }
+    return {
+      vehicles: [...vehSet].sort(),
+      places: [...placeMap.values()].sort((a, b) => a.localeCompare(b)),
+    };
+  }, []);
 
   useEffect(() => {
     if (!id) return;
@@ -150,10 +169,10 @@ export default function AdaForm() {
               options={[{ value: 'outward', label: t('direction.outward') }, { value: 'return', label: t('direction.return') }]} />
             <DateField required label={t('fields.date')} value={f.date} onChange={(d) => d && set('date')(d)} />
             <SuggestField label={t('fields.broker')} value={f.party} onChange={set('party')} suggestions={parties ?? []} />
-            <Field caps label={t('fields.vehicle')} value={f.vehicle} onChange={set('vehicle')} />
+            <SuggestField caps label={t('fields.vehicle')} value={f.vehicle} onChange={set('vehicle')} suggestions={tripSuggestions?.vehicles ?? []} />
             <Field label={t('fields.weight')} value={f.weight} onChange={set('weight')} />
-            <Field label={t('fields.from')} value={f.from} onChange={set('from')} />
-            <Field label={t('fields.to')} value={f.to} onChange={set('to')} />
+            <SuggestField label={t('fields.from')} value={f.from} onChange={set('from')} suggestions={tripSuggestions?.places ?? []} />
+            <SuggestField label={t('fields.to')} value={f.to} onChange={set('to')} suggestions={tripSuggestions?.places ?? []} />
             <Field label={t('fields.empty')} value={f.empty} onChange={set('empty')} />
             <TextArea label={t('fields.notes')} value={f.notes} onChange={set('notes')} className="sm:col-span-2" />
           </FormSection>

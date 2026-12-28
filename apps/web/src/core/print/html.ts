@@ -40,9 +40,9 @@ function section(s: PrintSection): string {
     const table = `<table class="totals${s.compact ? ' compact' : ''}"><tbody>${rows.join('')}</tbody></table>`;
     if (s.note) {
       const lines = s.note.split('\n').filter(Boolean).map((l) => `<div>${esc(l)}</div>`).join('');
-      return `<section class="totals-wrap with-note">${title}<div class="totals-note">${lines}</div>${table}</section>`;
+      return `<section class="totals-section">${title}<div class="totals-wrap with-note"><div class="totals-note">${lines}</div>${table}</div></section>`;
     }
-    return `<section class="totals-wrap">${title}${table}</section>`;
+    return `<section class="totals-section">${title}<div class="totals-wrap">${table}</div></section>`;
   }
   const num = new Set(s.numeric ?? []);
   const bold = new Set(s.type === 'table' ? s.bold ?? [] : []);
@@ -128,8 +128,9 @@ table.grid.compact td:last-child { width: auto; min-width: 32pt; text-align: cen
 /* Spacing letters apart breaks joined Urdu script. */
 [dir=rtl] .company, [dir=rtl] h2, [dir=rtl] th, [dir=rtl] .k, [dir=rtl] .aside-label { letter-spacing: 0; }
 .sub { font-size: 8.5pt; color: #4B5165; margin-top: 1.5pt; }
-.totals-wrap { display: flex; flex-direction: column; align-items: flex-end; break-inside: avoid; margin-top: 12pt; }
-.totals-wrap.with-note { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 18pt; margin-top: 16pt; padding-top: 10pt; border-top: 0.75pt solid #E2E8F0; }
+.totals-section { break-inside: avoid; page-break-inside: avoid; margin-top: 10pt; }
+.totals-wrap { display: flex; flex-direction: column; align-items: flex-end; break-inside: avoid; margin-top: 6pt; }
+.totals-wrap.with-note { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 18pt; margin-top: 6pt; }
 .totals-note { font-size: 7.8pt; color: #334155; line-height: 1.65; max-width: 54%; background: #F8FAFC; border-left: 3pt solid #1E293B; padding: 9pt 12pt; border-radius: 3pt; }
 table.totals { width: 58%; margin-top: 10pt; }
 .totals-wrap.with-note table.totals { margin-top: 0; }

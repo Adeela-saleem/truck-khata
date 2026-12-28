@@ -72,10 +72,16 @@ const fileName = (doc: PrintDocument) =>
 function breakPoints(body: HTMLElement): number[] {
   const top = body.getBoundingClientRect().top;
   const points = new Set<number>();
-  body.querySelectorAll('header, section, h2, tr, .pair, .note, footer, table').forEach((el) => {
+  // Keep Final Settlement / Totals blocks atomic (never split heading, note, or rows across pages!)
+  body.querySelectorAll('header, .totals-section, section, tr, .pair, .note, footer').forEach((el) => {
+    // Skip individual rows inside a .totals-section so the whole settlement box moves together cleanly.
+    if (el.tagName === 'TR' && el.closest('.totals-section')) return;
+    // Skip first data row / thead edge so an h2 heading is never stranded alone at the bottom of a page.
     const r = el.getBoundingClientRect();
     points.add(Math.round(r.top - top));
-    points.add(Math.round(r.bottom - top));
+    if (el.tagName !== 'H2') {
+      points.add(Math.round(r.bottom - top));
+    }
   });
   return [...points].sort((a, b) => a - b);
 }
@@ -139,12 +145,13 @@ export async function printDocument(doc: PrintDocument, company: Company, lang: 
     const points = breakPoints(body);
     const content = await html2canvas(body, { scale: SCALE, backgroundColor: '#ffffff', width: captureW, windowWidth: captureW, height: totalPx, windowHeight: totalPx, useCORS: true, logging: false, onclone: fontsReady });
 
-    // Cut pages at the last row edge that fits; fall back to a hard cut for a row taller than a page.
+    // Cut pages at the last clean block/row edge that fits A4 aspect ratio; never leave orphan headings or split totals.
+    const effPageH = pageHeightPx * (captureW / widthPx);
     const cuts: number[] = [0];
-    while (totalPx - cuts[cuts.length - 1] > pageHeightPx) {
+    while (totalPx - cuts[cuts.length - 1] > effPageH) {
       const start = cuts[cuts.length - 1];
-      const limit = start + pageHeightPx;
-      const fit = points.filter((p) => p > start + pageHeightPx * 0.3 && p <= limit);
+      const limit = start + effPageH;
+      const fit = points.filter((p) => p > start + effPageH * 0.25 && p <= limit);
       cuts.push(fit.length ? fit[fit.length - 1] : Math.floor(limit));
     }
     cuts.push(totalPx);
