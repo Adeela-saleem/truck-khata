@@ -69,7 +69,7 @@ export function TextArea({ label, value, onChange, hint, className }: Base) {
 }
 
 /** A text box that offers names already used, such as brokers and shops. */
-export function SuggestField(props: Base & { suggestions: string[] }) {
+export function SuggestField(props: Base & { suggestions: string[]; caps?: boolean }) {
   const listId = useId();
   return (
     <>
