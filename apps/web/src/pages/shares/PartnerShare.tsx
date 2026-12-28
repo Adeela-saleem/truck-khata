@@ -574,9 +574,7 @@ export default function PartnerShare() {
         compact: true,
         firstBold: true,
         totals: settlementTotals,
-        note: 'All figures are in Pakistani Rupees (PKR).
-Remaining Balance = Total Share − Total Paid.
-Monthly costs are deducted before partner profit distribution.',
+        note: 'All figures are in Pakistani Rupees (PKR).\nRemaining Balance = Total Share − Total Paid.\nMonthly costs are deducted before partner profit distribution.',
       },
     ];
 
