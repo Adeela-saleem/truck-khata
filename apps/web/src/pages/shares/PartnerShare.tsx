@@ -238,6 +238,9 @@ export default function PartnerShare() {
   // Per-partner PDF filter
   const [pdfPartner, setPdfPartner] = useState('__ALL__');
 
+  // Former unsettled partners panel (collapsed by default — opens only when clicked!)
+  const [showFormer, setShowFormer] = useState(false);
+
   // Inline editing state for Ongoing Ledger History
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState({ date: '', label: '', net: '', pct: '', share: '', paid: '', notes: '' });
@@ -463,34 +466,47 @@ export default function PartnerShare() {
     });
   }, [summary?.entries]);
 
-  // Build Complete Professional PDF (all partners OR specific selected partner!)
+  // Clean plain PKR number formatter for crisp tabular PDF columns (no repeating "Rs " clutter)
+  const pdfNum = (paisa: number): string => {
+    const abs = Math.abs(paisa);
+    const frac = abs % 100;
+    const whole = String(Math.trunc(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return `${paisa < 0 ? '-' : ''}${whole}${frac ? `.${String(frac).padStart(2, '0')}` : ''}`;
+  };
+
+  // Build Standard Executive Partner Share PDF (all active partners OR single selected partner)
   const buildPdfFor = (targetPartner: string): PrintDocument => {
     const isSingle = targetPartner !== '__ALL__';
     const l = summary?.ledger;
     const repCols = liveReport?.columns ?? [];
     const repRows = (liveReport?.rows ?? []).map((row) => repCols.map((c) => {
       const val = row[c.key];
-      if (c.type === 'money') return formatPKR(Number(val ?? 0));
+      if (c.type === 'money') return pdfNum(Number(val ?? 0));
+      if (c.key === 'weight' && typeof val === 'string') return val.replace(/\s*\/\s*/g, ' / ');
       return val === null || val === undefined || val === '' ? '—' : String(val);
     }));
     const repNum = repCols.flatMap((c, i) => (c.type === 'money' ? [i] : []));
+    const repBold = repCols.flatMap((c, i) => (c.key === 'profit' ? [i] : []));
+    const repNowrap = repCols.flatMap((c, i) => (c.type === 'date' || c.key === 'vehicle' || c.key === 'profit' ? [i] : []));
 
-    const splitRows = splits.map((s) => {
+    const activeSplitsForPdf = isSingle
+      ? splits.filter((s) => s.name.trim().toLowerCase() === targetPartner.trim().toLowerCase())
+      : splits.filter((s) => s.name.trim() !== '');
+    const splitRows = activeSplitsForPdf.map((s) => {
       const pct = Number(s.pct) || 0;
-      return [s.name.trim() || 'Partner', `${pct}%`, formatPKR(Math.round((activeNetProfit * pct) / 100))];
+      const shareAmt = Math.round((activeNetProfit * pct) / 100);
+      return [s.name.trim(), `${pct}%`, pdfNum(shareAmt)];
     });
 
     const filtered = (summary?.entries ?? []).filter((e) => {
       const pKey = parseEntryPartner(e).partner.trim().toLowerCase();
       if (isSingle) return pKey === targetPartner.trim().toLowerCase();
-      // In All Partners PDF, show only current active partners (former partners stay private in History / their own PDF)
       return pKey !== '' && activePartnerKeySet.has(pKey);
     });
 
     const runningByPartner = new Map<string, number>();
     let sumShare = 0;
     let sumPaid = 0;
-    let sumNet = 0;
     const ledgerRows = filtered.map((e) => {
       const parsed = parseEntryPartner(e);
       const pKey = (parsed.partner || '__legacy__').trim().toLowerCase();
@@ -499,72 +515,75 @@ export default function PartnerShare() {
       runningByPartner.set(pKey, nextRun);
       sumShare += e.share_amount;
       sumPaid += e.paid_amount;
-      sumNet += e.net_profit;
       return [
         e.entry_date,
         parsed.partner || '—',
         e.kind === 'payment' ? 'Payment Paid' : (parsed.label || 'Profit Share'),
-        e.kind === 'payment' ? '—' : formatPKR(e.net_profit),
+        e.kind === 'payment' ? '—' : pdfNum(e.net_profit),
         e.kind === 'payment' ? '—' : `${e.split_pct}%`,
-        e.share_amount ? formatPKR(e.share_amount) : '—',
-        e.paid_amount ? formatPKR(e.paid_amount) : '—',
-        formatPKR(nextRun),
+        e.share_amount ? pdfNum(e.share_amount) : '—',
+        e.paid_amount ? pdfNum(e.paid_amount) : '—',
+        pdfNum(nextRun),
         e.notes ?? '—',
       ];
     });
     const opening = isSingle ? 0 : (hasVehicle || l?.vehicle ? 0 : (l?.opening_balance ?? 0));
     const finalBalance = opening + sumShare - sumPaid;
 
-    const costSummaryRows: [string, string][] = [
+    const totalMonthlyCosts = monthlyCosts.reduce((sum, c) => sum + Math.abs(c.value), 0);
+    const settlementTotals: [string, string][] = [
       ['Trips Net Profit', formatPKR(grossProfit)],
-      ...monthlyCosts.map((c): [string, string] => [c.text ?? c.label, c.empty ? '—' : formatPKR(Math.abs(c.value))]),
-      ['Net Profit for Split', formatPKR(activeNetProfit)],
+      ...(totalMonthlyCosts > 0 ? [['Monthly Costs', `−${formatPKR(totalMonthlyCosts)}`] as [string, string]] : []),
+      ['Net Profit (For Split)', formatPKR(activeNetProfit)],
+      ['Total Share', formatPKR(sumShare)],
+      ['Total Paid', formatPKR(sumPaid)],
+      ['Remaining Balance', formatPKR(finalBalance)],
     ];
 
     const sections: PrintDocument['sections'] = [
       {
         type: 'table',
-        title: `Trip Summary (${periodLabel}${periodVehicle ? ` · V# ${periodVehicle}` : ''})`,
+        title: `1. Trip Summary`,
         head: repCols.map((c) => c.text ?? c.key),
-        rows: repRows.length ? repRows : [repCols.map((_, i) => (i === 0 ? 'No trips in this period' : ''))],
+        rows: repRows.length ? repRows : [repCols.map((_, i) => (i === 0 ? 'No trips recorded in this period' : '—'))],
         numeric: repNum,
+        bold: repBold,
+        nowrap: repNowrap,
       },
       {
         type: 'table',
-        title: `Profit Summary & Partner Distribution`,
-        head: ['Partner', 'Split %', 'Period Share', 'Net Profit Used'],
-        rows: [
-          ...splitRows.map(([n, pct, amt]) => [n, pct, amt, formatPKR(activeNetProfit)]),
-          ...(monthlyCosts.length ? monthlyCosts.map((c) => [`Cost: ${c.text ?? c.label}`, '—', c.empty ? '—' : formatPKR(Math.abs(c.value)), '—']) : []),
-        ],
-        numeric: [1, 2, 3],
+        title: `2. Partner Profit Distribution`,
+        head: ['Partner', 'Share %', 'Period Share (Rs)'],
+        rows: splitRows.length ? splitRows : [['—', '—', '0']],
+        numeric: [1, 2],
+        bold: [2],
+        foot: ['Total Net Profit', `${activeSplitsForPdf.reduce((a, b) => a + (Number(b.pct) || 0), 0)}%`, pdfNum(activeNetProfit)],
       },
       {
         type: 'table',
-        title: isSingle ? `Ledger History — ${targetPartner}` : 'Ongoing Ledger History',
+        title: isSingle ? `3. Ledger Statement — ${targetPartner}` : '3. Ongoing Ledger History',
         head: ['Date', 'Partner', 'Period / Entry', 'Net Profit', 'Split', 'Share (+)', 'Paid (−)', 'Remaining', 'Notes'],
-        rows: ledgerRows.length ? ledgerRows : [['—', isSingle ? targetPartner : '—', 'No entries yet', '—', '—', '—', '—', 'Rs 0', '—']],
+        rows: ledgerRows.length ? ledgerRows : [['—', isSingle ? targetPartner : '—', 'No entries posted yet', '—', '—', '—', '—', '0', '—']],
         numeric: [3, 4, 5, 6, 7],
+        bold: [7],
+        nowrap: [0, 1, 5, 6, 7],
       },
       {
         type: 'totals',
-        title: isSingle ? `Final Settlement — ${targetPartner}` : 'Final Settlement',
+        title: isSingle ? `4. Final Settlement — ${targetPartner}` : '4. Final Settlement',
         compact: true,
-        totals: [
-          ['Trips Net Profit', formatPKR(grossProfit)],
-          ['Net Profit (After Costs)', formatPKR(activeNetProfit)],
-          ['Total Share', formatPKR(sumShare)],
-          ['Total Paid', formatPKR(sumPaid)],
-          ['Remaining Balance', formatPKR(finalBalance)],
-        ],
-        note: 'Remaining Balance = Total Share − Total Paid',
+        firstBold: true,
+        totals: settlementTotals,
+        note: 'All figures are in Pakistani Rupees (PKR).
+Remaining Balance = Total Share − Total Paid.
+Monthly costs are deducted before partner profit distribution.',
       },
     ];
 
     return {
-      title: isSingle ? `Partner Share Report — ${targetPartner}` : 'Complete Partner Share Report',
+      title: isSingle ? `Partner Statement — ${targetPartner}` : 'Partner Profit & Ledger Statement',
       aside: (periodVehicle || l?.vehicle) ? `V# ${periodVehicle || l?.vehicle}` : undefined,
-      subtitle: [periodLabel, isSingle ? `Partner: ${targetPartner}` : 'All Partners'].filter(Boolean).join('  |  '),
+      subtitle: [periodLabel, isSingle ? `Partner: ${targetPartner}` : 'Active Partners Only'].filter(Boolean).join('  •  '),
       landscape: true,
       sections,
     };
@@ -722,10 +741,19 @@ export default function PartnerShare() {
             })}
           </div>
 
-          {unsettledFormerPartners.length > 0 && (
+          {showFormer && unsettledFormerPartners.length > 0 && (
             <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 flex flex-col gap-2">
-              <div className="text-[12px] font-semibold text-amber-700 dark:text-amber-300">
-                Unsettled Former Partner{unsettledFormerPartners.length > 1 ? 's' : ''} (reminder only — excluded from current partners' PDF)
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[12px] font-semibold text-amber-700 dark:text-amber-300">
+                  Unsettled Former Partner{unsettledFormerPartners.length > 1 ? 's' : ''} (excluded from current partners' PDF)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowFormer(false)}
+                  className="text-[11px] text-amber-700 dark:text-amber-300 hover:underline"
+                >
+                  Hide
+                </button>
               </div>
               <div className="flex flex-wrap gap-2">
                 {unsettledFormerPartners.map((fp) => (
@@ -739,6 +767,7 @@ export default function PartnerShare() {
                       onClick={() => {
                         setPayPartner(fp.name);
                         if (fp.remaining > 0) setPayAmount(String(fp.remaining / 100));
+                        setShowFormer(false);
                         document.getElementById('partner-payment-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                       }}
                       className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 underline hover:opacity-80"
@@ -756,6 +785,15 @@ export default function PartnerShare() {
               <span className={`font-medium ${totalPct === 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
                 Total Split: {totalPct}% {totalPct === 100 ? '✓' : '(should be 100%)'}
               </span>
+              {unsettledFormerPartners.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowFormer((v) => !v)}
+                  className="px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 text-[11.5px] font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors"
+                >
+                  {showFormer ? 'Hide former balances' : `Former Balances (${unsettledFormerPartners.length})`}
+                </button>
+              )}
               <input className={`${box} h-9 w-48`} value={profitOverride} onChange={(e) => setProfitOverride(e.target.value)} placeholder={`Override Net (${autoNetProfit / 100})`} inputMode="decimal" />
               <input className={`${box} h-9 w-52`} value={profitNotes} onChange={(e) => setProfitNotes(e.target.value)} placeholder="Notes (optional)" />
             </div>
