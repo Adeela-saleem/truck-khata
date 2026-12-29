@@ -4,7 +4,9 @@ import { hasUrdu, type Lang, type Translate } from '../i18n';
 import type { Company } from '../repo/settings';
 import type { ReportResult } from '../repo/reports';
 
+export type KpiCard = { label: string; value: string; sub?: string; tone?: 'profit' | 'paid' | 'due' | 'neutral' };
 export type PrintSection =
+  | { type: 'kpi'; cards: KpiCard[] }
   | { type: 'pairs'; title?: string; pairs: [string, string | null | undefined][] }
   | { type: 'table'; title?: string; head: string[]; rows: (string | null)[][]; numeric?: number[]; bold?: number[]; foot?: (string | null)[]; nowrap?: number[]; details?: boolean }
   /** A ruled sheet without a header row: label in the first column, values after it. */
@@ -28,6 +30,14 @@ const face = (family: string, weight: number, data?: string) =>
 function section(s: PrintSection): string {
   const title = 'title' in s && s.title ? `<h2>${esc(s.title)}</h2>` : '';
   if (s.type === 'note') return `<p class="note">${esc(s.text)}</p>`;
+  if (s.type === 'kpi') {
+    const items = s.cards.map((c) => {
+      const cls = c.tone ? `kpi ${c.tone}` : 'kpi';
+      const sub = c.sub ? `<div class="kpi-sub">${esc(c.sub)}</div>` : '';
+      return `<div class="${cls}"><div class="kpi-label">${esc(c.label)}</div><div class="kpi-val">${esc(c.value)}</div>${sub}</div>`;
+    }).join('');
+    return `<section class="kpi-strip">${items}</section>`;
+  }
   if (s.type === 'pairs') {
     const rows = s.pairs.filter(([, v]) => v).map(([k, v]) => `<div class="pair"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`);
     return `<section>${title}<div class="pairs">${rows.join('')}</div></section>`;
@@ -81,7 +91,7 @@ export function renderDocument(doc: PrintDocument, company: Company, lang: Lang,
 <style>
 ${face('PrintLatin', 400, fonts.latin)}${face('PrintLatin', 700, fonts.latinBold)}
 ${face('PrintUrdu', 400, fonts.urdu)}${face('PrintUrdu', 700, fonts.urduBold)}
-@page { size: A4${doc.landscape ? ' landscape' : ''}; margin: ${doc.landscape ? '9mm 7mm' : '14mm 12mm'}; }
+@page { size: A4${doc.landscape ? ' landscape' : ''}; margin: ${doc.landscape ? '7mm 7mm' : '12mm 11mm'}; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #fff; }
 body { font-family: ${lang === 'ur' ? `'PrintUrdu', 'PrintLatin'` : `'PrintLatin', 'Segoe UI', 'Inter', Arial`}, sans-serif; color: #0F172A; font-size: 10.5pt; line-height: ${lang === 'ur' ? 1.95 : 1.42}; -webkit-font-smoothing: antialiased; }
@@ -89,29 +99,42 @@ body { font-family: ${lang === 'ur' ? `'PrintUrdu', 'PrintLatin'` : `'PrintLatin
 .wm-logo { max-width: 42%; max-height: 32%; opacity: 0.04; }
 .wm-text { font-size: 42pt; font-weight: 700; opacity: 0.022; transform: rotate(-24deg); text-align: center; line-height: 1.4; color: #64748B; }
 main { position: relative; z-index: 1; }
-header { border-bottom: 1.5pt solid #1E293B; padding: 0 0 9pt; margin-bottom: 12pt; }
+header { border-bottom: 1.5pt solid #0F172A; padding: 0 0 6pt; margin-bottom: 8pt; }
 .hdr-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 12pt; }
 .hdr-left { font-size: 8.5pt; font-weight: 600; color: #475569; text-align: start; white-space: nowrap; }
 .hdr-right { font-size: 8.5pt; font-weight: 600; color: #475569; text-align: end; white-space: nowrap; }
 .company { font-size: 17pt; font-weight: 700; color: #0F172A; text-align: center; letter-spacing: 0.005em; line-height: 1.25; }
 .contact { font-size: 8.4pt; color: #64748B; margin-top: 3pt; text-align: center; line-height: 1.4; }
-.hdr-title { text-align: center; margin-top: 11pt; }
+.hdr-title { text-align: center; margin-top: 6pt; }
 h1 { font-size: 13pt; font-weight: 600; margin: 0; padding: 0; background: none; border: none; color: #1E293B; letter-spacing: 0; text-transform: none; line-height: 1.3; }
 .generated { font-size: 8.4pt; color: #64748B; margin-top: 3pt; text-align: center; line-height: 1.3; }
 .subtitle { font-size: 8.8pt; color: #475569; margin-top: 2pt; text-align: center; }
-h2 { font-size: 8.8pt; font-weight: 700; margin: 14pt 0 5pt; padding-bottom: 2.5pt; border-bottom: 0.75pt solid #CBD5E1; color: #0F172A; text-transform: uppercase; letter-spacing: 0.04em; break-after: avoid; page-break-after: avoid; }
-section { margin-bottom: 8pt; }
+h2 { font-size: 7.8pt; font-weight: 700; margin: 8pt 0 3pt; padding-bottom: 2pt; border-bottom: 0.75pt solid #CBD5E1; color: #0F172A; text-transform: uppercase; letter-spacing: 0.04em; break-after: avoid; page-break-after: avoid; }
+section { margin-bottom: 5pt; }
+.kpi-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7pt; margin: 0 0 7pt; break-inside: avoid; page-break-inside: avoid; }
+.kpi { border: 0.75pt solid #E2E8F0; border-top: 2.5pt solid #334155; border-radius: 4pt; padding: 6pt 9pt; background: #F8FAFC; }
+.kpi.profit { border-top-color: #059669; background: #ECFDF5; border-color: #A7F3D0; }
+.kpi.paid { border-top-color: #0284C7; background: #F0F9FF; border-color: #BAE6FD; }
+.kpi.due { border-top-color: #DC2626; background: #FEF2F2; border-color: #FECACA; }
+.kpi-label { font-size: 6.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #475569; margin-bottom: 2pt; }
+.kpi.profit .kpi-label { color: #047857; }
+.kpi.paid .kpi-label { color: #0369A1; }
+.kpi.due .kpi-label { color: #B91C1C; }
+.kpi-val { font-size: 12.5pt; font-weight: 700; color: #0F172A; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kpi.profit .kpi-val { color: #065F46; }
+.kpi.due .kpi-val { color: #991B1B; }
+.kpi-sub { font-size: 6.2pt; color: #64748B; margin-top: 1.5pt; }
 .pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18pt; border-top: 0.75pt solid #8E939E; }
 .pair { display: flex; justify-content: space-between; gap: 10pt; border-bottom: 0.75pt solid #8E939E; padding: 3pt 2pt; break-inside: avoid; }
 .pair .k { color: #121412; font-weight: 700; text-transform: uppercase; font-size: 9.5pt; }
 .pair .v { font-weight: 400; text-align: end; overflow-wrap: anywhere; }
 /* Clean executive table styling: generous padding so text never touches borders. */
-table { width: 100%; max-width: 100%; border-collapse: collapse; font-size: ${doc.landscape ? '6.9pt' : '9pt'}; font-variant-numeric: tabular-nums; }
+table { width: 100%; max-width: 100%; border-collapse: collapse; font-size: ${doc.landscape ? '6.5pt' : '9pt'}; font-variant-numeric: tabular-nums; }
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
 table.sheet th.n { text-align: end; }
-table.sheet th { text-align: start; background: #1E293B; color: #FFFFFF; font-weight: 700; text-transform: uppercase; letter-spacing: 0.035em; font-size: ${doc.landscape ? '6.6pt' : '7.8pt'}; padding: ${doc.landscape ? '5pt 3.5pt' : '6.5pt 7.5pt'}; border: 0.6pt solid #1E293B; line-height: 1.3; vertical-align: middle; }
-table.sheet td { padding: ${doc.landscape ? '4.2pt 3.5pt' : '5.5pt 7pt'}; border: 0.6pt solid #E2E8F0; color: #1E293B; vertical-align: middle; line-height: 1.38; overflow-wrap: break-word; }
+table.sheet th { text-align: start; background: #0F172A; color: #FFFFFF; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; font-size: ${doc.landscape ? '6.1pt' : '7.6pt'}; padding: ${doc.landscape ? '3.5pt 3pt' : '6pt 7pt'}; border: 0.5pt solid #0F172A; line-height: 1.25; vertical-align: middle; }
+table.sheet td { padding: ${doc.landscape ? '2.8pt 3pt' : '5pt 7pt'}; border: 0.5pt solid #E2E8F0; color: #1E293B; vertical-align: middle; line-height: 1.28; overflow-wrap: anywhere; }
 table.sheet tbody tr:nth-child(even) td { background: #F8FAFC; }
 table.sheet td.nw, table.sheet th.nw { white-space: nowrap; }
 table.sheet td.n { white-space: nowrap; text-align: end; }
@@ -128,17 +151,17 @@ table.grid.compact td:last-child { width: auto; min-width: 32pt; text-align: cen
 /* Spacing letters apart breaks joined Urdu script. */
 [dir=rtl] .company, [dir=rtl] h2, [dir=rtl] th, [dir=rtl] .k, [dir=rtl] .aside-label { letter-spacing: 0; }
 .sub { font-size: 8.5pt; color: #4B5165; margin-top: 1.5pt; }
-.totals-section { break-inside: avoid; page-break-inside: avoid; margin-top: 10pt; }
-.totals-wrap { display: flex; flex-direction: column; align-items: flex-end; break-inside: avoid; margin-top: 6pt; }
-.totals-wrap.with-note { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 18pt; margin-top: 6pt; }
-.totals-note { font-size: 7.8pt; color: #334155; line-height: 1.65; max-width: 54%; background: #F8FAFC; border-left: 3pt solid #1E293B; padding: 9pt 12pt; border-radius: 3pt; }
-table.totals { width: 58%; margin-top: 10pt; }
+.totals-section { break-inside: avoid; page-break-inside: avoid; margin-top: 6pt; }
+.totals-wrap { display: flex; flex-direction: column; align-items: flex-end; break-inside: avoid; margin-top: 3pt; }
+.totals-wrap.with-note { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 14pt; margin-top: 3pt; }
+.totals-note { font-size: 6.8pt; color: #334155; line-height: 1.48; max-width: 54%; background: #F8FAFC; border-left: 2.5pt solid #059669; padding: 6pt 9pt; border-radius: 3pt; }
+table.totals { width: 52%; margin-top: 4pt; }
 .totals-wrap.with-note table.totals { margin-top: 0; }
-table.totals.compact { width: 38%; min-width: 235pt; border: 0.75pt solid #CBD5E1; }
-table.totals th { width: 54%; text-align: start; text-transform: uppercase; letter-spacing: 0.02em; font-weight: 700; font-size: 8.2pt; color: #334155; padding: 5.5pt 8pt; border: 0.6pt solid #CBD5E1; background: #F8FAFC; line-height: 1.3; }
-table.totals td { padding: 5.5pt 8pt; border: 0.6pt solid #CBD5E1; color: #0F172A; font-size: 8.8pt; line-height: 1.3; }
+table.totals.compact { width: 38%; min-width: 225pt; border: 0.75pt solid #CBD5E1; }
+table.totals th { width: 56%; text-align: start; text-transform: uppercase; letter-spacing: 0.02em; font-weight: 700; font-size: 7pt; color: #334155; padding: 3.5pt 7pt; border: 0.5pt solid #CBD5E1; background: #F8FAFC; line-height: 1.25; }
+table.totals td { padding: 3.5pt 7pt; border: 0.5pt solid #CBD5E1; color: #0F172A; font-size: 7.6pt; line-height: 1.25; }
 table.totals tr.first-bold td { font-weight: 700; }
-table.totals tr.result th, table.totals tr.result td { border-top: 1.4pt solid #0F172A; font-size: 10pt; font-weight: 700; color: #0F172A; background: #EEF2F7; }
+table.totals tr.result th, table.totals tr.result td { border-top: 1.4pt solid #059669; font-size: 8.6pt; font-weight: 700; color: #065F46; background: #ECFDF5; }
 /* Two-column sheets: the amount column lines up with the grid's right column and the totals values. */
 table.sheet.two td:last-child, table.sheet.two th:last-child, table.grid:not(.compact) td:last-child { width: 28%; }
 .note { font-size: 9.5pt; color: #4B5165; }

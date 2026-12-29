@@ -540,7 +540,35 @@ export default function PartnerShare() {
       ['Remaining Balance', formatPKR(finalBalance)],
     ];
 
+    const kpiCards = [
+      {
+        label: 'Net Profit (For Split)',
+        value: formatPKR(activeNetProfit),
+        sub: totalMonthlyCosts > 0 ? `After ${formatPKR(totalMonthlyCosts)} costs` : `${(liveReport?.rows ?? []).length} trip(s) in period`,
+        tone: activeNetProfit >= 0 ? 'profit' as const : 'due' as const,
+      },
+      {
+        label: isSingle ? `${targetPartner} Share` : 'Total Share Posted',
+        value: formatPKR(sumShare > 0 ? sumShare : activeNetProfit),
+        sub: sumShare > 0 ? 'Posted to ledger' : 'Live period split',
+        tone: 'neutral' as const,
+      },
+      {
+        label: 'Total Paid',
+        value: formatPKR(sumPaid),
+        sub: isSingle ? `Paid to ${targetPartner}` : 'Active partners paid',
+        tone: 'paid' as const,
+      },
+      {
+        label: 'Remaining Balance',
+        value: formatPKR(finalBalance),
+        sub: finalBalance > 0 ? 'Payable balance' : (finalBalance < 0 ? 'Advance / Overpaid' : 'Fully settled'),
+        tone: finalBalance > 0 ? 'due' as const : 'profit' as const,
+      },
+    ];
+
     const sections: PrintDocument['sections'] = [
+      { type: 'kpi', cards: kpiCards },
       {
         type: 'table',
         title: `1. Trip Summary`,
@@ -566,7 +594,7 @@ export default function PartnerShare() {
         rows: ledgerRows.length ? ledgerRows : [['—', isSingle ? targetPartner : '—', 'No entries posted yet', '—', '—', '—', '—', '0', '—']],
         numeric: [3, 4, 5, 6, 7],
         bold: [7],
-        nowrap: [0, 1, 5, 6, 7],
+        nowrap: [0, 5, 6, 7],
       },
       {
         type: 'totals',
