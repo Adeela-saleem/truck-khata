@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Check, FileBarChart2, HandCoins, Pencil, Plus, Trash2, TrendingUp, Users, X } from 'lucide-react';
 import { monthRange, parseISODate, today } from '../../core/domain/dates';
@@ -66,6 +66,57 @@ function loadSavedCosts(userId: string | undefined, month: string, count: number
   }
 }
 
+const DEFAULT_SPLITS: SplitRow[] = [
+  { id: 'p1', name: 'Partner 1', pct: '50' },
+  { id: 'p2', name: 'Partner 2', pct: '50' },
+];
+
+function splitsStorageKey(userId: string | undefined, vehicle: string): string {
+  return `truckkhata:partnerSplits:${userId ?? 'local'}:${referenceKey(vehicle) || 'all'}`;
+}
+
+function loadSavedSplits(userId: string | undefined, vehicle: string): SplitRow[] | null {
+  try {
+    const raw = localStorage.getItem(splitsStorageKey(userId, vehicle));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SplitRow[];
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    return parsed
+      .filter((r) => r && typeof r.name === 'string')
+      .map((r, i) => ({ id: r.id || `p${i + 1}`, name: r.name, pct: String(r.pct ?? '0') }));
+  } catch {
+    return null;
+  }
+}
+
+function saveSplits(userId: string | undefined, vehicle: string, rows: SplitRow[]): void {
+  try {
+    localStorage.setItem(splitsStorageKey(userId, vehicle), JSON.stringify(rows));
+  } catch { /* ignore quota errors */ }
+}
+
+/** Fallback: restore the partner names & % from the latest profit_share period in this vehicle's own ledger! */
+function deriveSplitsFromEntries(entries: PartnerEntryWithBalance[] | undefined): SplitRow[] | null {
+  if (!entries || entries.length === 0) return null;
+  const profitRows = entries.filter((e) => e.kind === 'profit_share');
+  if (profitRows.length === 0) return null;
+  const last = profitRows[profitRows.length - 1];
+  const lastPeriod = parseEntryPartner(last).label.toLowerCase();
+  const group = profitRows.filter((e) => parseEntryPartner(e).label.toLowerCase() === lastPeriod);
+  const byPartner = new Map<string, SplitRow>();
+  for (const e of group) {
+    const name = parseEntryPartner(e).partner.trim();
+    if (!name) continue;
+    byPartner.set(name.toLowerCase(), {
+      id: `hist-${name.toLowerCase().replace(/\s+/g, '-')}`,
+      name,
+      pct: String(e.split_pct),
+    });
+  }
+  const result = [...byPartner.values()];
+  return result.length > 0 ? result : null;
+}
+
 export default function PartnerShare() {
   const { db } = useApp();
   const { user } = useAuth();
@@ -118,11 +169,45 @@ export default function PartnerShare() {
     [activeLedger?.id, rev],
   );
 
-  // Multi-partner split calculator (auto-rebalances evenly on add/remove!)
-  const [splits, setSplits] = useState<SplitRow[]>([
-    { id: 'p1', name: 'Partner 1', pct: '50' },
-    { id: 'p2', name: 'Partner 2', pct: '50' },
-  ]);
+  // Multi-partner split calculator (saved & restored independently PER VEHICLE!)
+  const vehicleSplitKey = `${user?.id ?? 'local'}:${referenceKey(periodVehicle) || 'all'}`;
+  const loadedSplitKeyRef = useRef<string>('');
+  const [splits, setSplits] = useState<SplitRow[]>(() => loadSavedSplits(user?.id, prefill?.vehicle ?? '') ?? DEFAULT_SPLITS);
+
+  // When switching vehicle (or on first load), load that vehicle's own saved splits —
+  // or fall back to its own latest ledger history (so switching between V# 1360 & V# 7545 never overlaps!).
+  useEffect(() => {
+    const local = loadSavedSplits(user?.id, periodVehicle);
+    if (local && local.length > 0) {
+      loadedSplitKeyRef.current = vehicleSplitKey;
+      setSplits(local);
+      return;
+    }
+    // Only apply summary fallback once summary actually belongs to the active vehicle!
+    const summaryMatchesVehicle = hasVehicle
+      ? Boolean(summary && referenceKey(summary.ledger.vehicle) === referenceKey(periodVehicle))
+      : Boolean(summary);
+    if (summaryMatchesVehicle && summary) {
+      const fromHistory = deriveSplitsFromEntries(summary.entries);
+      if (fromHistory && fromHistory.length > 0) {
+        loadedSplitKeyRef.current = vehicleSplitKey;
+        setSplits(fromHistory);
+        saveSplits(user?.id, periodVehicle, fromHistory);
+        return;
+      }
+    }
+    // No saved splits and no ledger history for this vehicle yet (or still waiting on ledgers)
+    if (ledgers !== undefined && (!hasVehicle || !activeLedger || summaryMatchesVehicle)) {
+      loadedSplitKeyRef.current = vehicleSplitKey;
+      setSplits(DEFAULT_SPLITS);
+    }
+  }, [vehicleSplitKey, user?.id, periodVehicle, hasVehicle, activeLedger, summary, ledgers]);
+
+  // Persist edits immediately for the CURRENT vehicle only (guarded so vehicle switches never overwrite!)
+  useEffect(() => {
+    if (loadedSplitKeyRef.current !== vehicleSplitKey) return;
+    saveSplits(user?.id, periodVehicle, splits);
+  }, [splits, vehicleSplitKey, user?.id, periodVehicle]);
 
   const rebalanceEvenly = (rows: SplitRow[]): SplitRow[] => {
     const n = rows.length;
@@ -143,7 +228,7 @@ export default function PartnerShare() {
         { id: 'p2', name: 'Partner 2', pct: '50' },
       ]);
     } else if (preset === '100') {
-      setSplits([{ id: 'p1', name: 'Partner 1', pct: '100' }]);
+      setSplits((prev) => [{ id: prev[0]?.id || 'p1', name: prev[0]?.name || 'Partner 1', pct: '100' }]);
     } else {
       setSplits([
         { id: 'p1', name: 'Partner 1', pct: '50' },
