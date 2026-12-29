@@ -117,24 +117,88 @@ export function caseDocument(v: CaseView, t: Translate): PrintDocument {
 
 export function partyDocument(account: PartyAccount, t: Translate, subtitle?: string): PrintDocument {
   const p = account.party;
+  const freightEntries = account.ledger.filter((e) => e.kind === 'freight' || e.kind === 'charge');
+  const receiptEntries = account.ledger.filter((e) => e.kind === 'receipt');
+  const totalBilled = p.freight + account.manualCharges;
+  const totalReceived = p.received + account.manualPayments;
+  const freightListSum = freightEntries.reduce((s, e) => s + e.amount, 0);
+  const receiptListSum = receiptEntries.reduce((s, e) => s + e.amount, 0);
+
+  const sections: PrintSection[] = [
+    {
+      type: 'kpi',
+      cards: [
+        { label: 'Total Freight & Charges', value: formatPKR(totalBilled), sub: `${freightEntries.length} entry(s)`, tone: 'neutral' },
+        { label: 'Total Received', value: formatPKR(totalReceived), sub: `${receiptEntries.length} payment(s)`, tone: 'paid' },
+        { label: 'Remaining Balance', value: formatPKR(p.outstanding), sub: p.outstanding > 0 ? 'Amount receivable' : 'Account settled', tone: p.outstanding > 0 ? 'due' : 'profit' },
+        { label: t('party.casesCount'), value: String(p.caseCount), sub: `${account.ada.length} trip(s)`, tone: 'neutral' },
+      ],
+    },
+  ];
+
+  if (p.phone || p.address) {
+    sections.push({ type: 'pairs', pairs: [[t('fields.phoneShort'), p.phone], [t('fields.addressShort'), p.address]] });
+  }
+
+  sections.push({
+    type: 'table',
+    title: '1. Freights & Charges',
+    numeric: [4],
+    bold: [4],
+    nowrap: [0, 1, 4],
+    head: [t('fields.date'), t('fields.caseNo'), t('fields.entryType'), t('fields.notes'), t('fields.amount')],
+    rows: freightEntries.length
+      ? freightEntries.map((e) => [formatDate(e.date), e.caseNo || '—', t(`ledger.${e.kind}`), e.note || '—', formatPKR(e.amount)])
+      : [['—', '—', 'No freight entries', '—', formatPKR(0)]],
+    foot: ['Total Freights & Charges', '', '', '', formatPKR(freightListSum)],
+  });
+
+  sections.push({
+    type: 'table',
+    title: '2. Receipts & Payments',
+    numeric: [4],
+    bold: [4],
+    nowrap: [0, 1, 4],
+    head: [t('fields.date'), t('fields.caseNo'), t('fields.source'), t('fields.notes'), t('fields.amount')],
+    rows: receiptEntries.length
+      ? receiptEntries.map((e) => [formatDate(e.date), e.caseNo || '—', t(`ledger.source_${e.source}`), e.note || '—', formatPKR(e.amount)])
+      : [['—', '—', 'No payments received', '—', formatPKR(0)]],
+    foot: ['Total Receipts', '', '', '', formatPKR(receiptListSum)],
+  });
+
+  if (account.ada.length > 0) {
+    sections.push({
+      type: 'table',
+      title: `3. ${t('party.cases')}`,
+      numeric: [2, 3, 4],
+      bold: [4],
+      nowrap: [0, 2, 3, 4],
+      head: [t('fields.caseNo'), t('fields.direction'), t('fields.freight'), t('fields.received'), t('fields.balance')],
+      rows: account.ada.map((a) => [a.case_no, t(`direction.${a.direction}`), formatPKR(a.due), formatPKR(a.received), formatPKR(a.balance)]),
+    });
+  }
+
+  const summaryTotals: [string, string][] = [
+    [t('party.totalFreight'), formatPKR(p.freight)],
+    ...(account.manualCharges > 0 ? [[t('party.manualCharges'), formatPKR(account.manualCharges)] as [string, string]] : []),
+    [t('party.fromAda'), `−${formatPKR(p.received)}`],
+    ...(account.manualPayments > 0 ? [[t('party.manualPayments'), `−${formatPKR(account.manualPayments)}`] as [string, string]] : []),
+    [t('fields.outstanding'), formatPKR(p.outstanding)],
+  ];
+
+  sections.push({
+    type: 'totals',
+    title: account.ada.length > 0 ? '4. Account Summary' : '3. Account Summary',
+    compact: true,
+    firstBold: true,
+    totals: summaryTotals,
+    note: 'All figures are in Pakistani Rupees (PKR).\nRemaining Balance = (Total Freight + Charges) − Total Received.',
+  });
+
   return {
     title: `${t('party.statement')}: ${p.name}`,
     subtitle,
-    sections: [
-      { type: 'pairs', pairs: [[t('fields.phoneShort'), p.phone], [t('fields.addressShort'), p.address]] },
-      { type: 'totals', totals: [
-        [t('party.totalFreight'), formatPKR(p.freight)], [t('party.fromAda'), formatPKR(p.received)], [t('party.manualPayments'), formatPKR(account.manualPayments)],
-        [t('party.manualCharges'), formatPKR(account.manualCharges)], [t('fields.outstanding'), formatPKR(p.outstanding)],
-      ] },
-      { type: 'table', title: t('party.cases'), numeric: [2, 3, 4],
-        head: [t('fields.caseNo'), t('fields.direction'), t('fields.freight'), t('fields.received'), t('fields.balance')],
-        rows: account.ada.map((a) => [a.case_no, t(`direction.${a.direction}`), formatPKR(a.due), formatPKR(a.received), formatPKR(a.balance)]),
-      },
-      { type: 'table', title: t('party.ledger'), numeric: [4],
-        head: [t('fields.date'), t('fields.caseNo'), t('fields.entryType'), t('fields.source'), t('fields.amount')],
-        rows: account.ledger.map((e) => [formatDate(e.date), e.caseNo, t(`ledger.${e.kind}`), t(`ledger.source_${e.source}`), formatPKR(e.amount)]),
-      },
-    ],
+    sections,
   };
 }
 
