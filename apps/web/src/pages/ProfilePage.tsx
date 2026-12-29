@@ -61,12 +61,21 @@ export default function ProfilePage() {
   const top = Math.max(1, ...rows.map(([, n]) => n));
 
   return (
+    <div className="tk-profile-stage relative min-h-full">
+      {/* Exclusive full-gaming animated background — ONLY visible on Profile page! */}
+      <div className="tk-profile-bg" aria-hidden="true">
+        <div className="tk-profile-orb orb-1" />
+        <div className="tk-profile-orb orb-2" />
+        <div className="tk-profile-grid" />
+        <div className="tk-profile-scanline" />
+      </div>
+      <div className="relative z-10">
     <Page title={t('web.auth.profile.title')} subtitle={t('web.auth.profile.sub')}>
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start max-w-[1800px]">
         <div className="xl:col-span-8 flex flex-col gap-5">
           {/* The person, as the page's one bright moment. */}
-          <section className="noir-hero relative overflow-hidden rounded-[20px] p-7 sm:p-8 text-white flex flex-wrap items-center gap-6">
-            <span className="rounded-full bg-white/20 ring-4 ring-white/15 grid place-items-center font-display text-[32px] w-[92px] h-[92px] shrink-0">
+          <section className="noir-hero tk-profile-hero relative overflow-hidden rounded-[20px] p-7 sm:p-8 text-white flex flex-wrap items-center gap-6">
+            <span className="tk-profile-avatar rounded-full bg-white/20 ring-4 ring-white/15 grid place-items-center font-display text-[32px] w-[92px] h-[92px] shrink-0">
               {user.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')}
             </span>
             <div className="min-w-0 flex-1">
@@ -127,7 +136,7 @@ export default function ProfilePage() {
                     <span className="font-medium tabular-nums text-content">{n}</span>
                   </div>
                   <span className="mt-1.5 block h-2 rounded-full bg-surface-2 overflow-hidden">
-                    <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max((n / top) * 100, n ? 4 : 0)}%` }} />
+                    <span className="tk-profile-bar block h-full rounded-full bg-brand" style={{ width: `${Math.max((n / top) * 100, n ? 4 : 0)}%` }} />
                   </span>
                 </li>
               ))}
@@ -147,5 +156,7 @@ export default function ProfilePage() {
         </aside>
       </div>
     </Page>
+      </div>
+    </div>
   );
 }
