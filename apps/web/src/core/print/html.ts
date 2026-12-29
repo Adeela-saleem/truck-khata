@@ -230,16 +230,19 @@ export function reportToDocument(report: ReportResult, title: string, subtitle: 
       if (c.key === 'weight' && typeof val === 'string') return val.replace(/\s*\/\s*/g, ' / ');
       return val === null || val === undefined || val === '' ? '—' : String(val);
     }));
+    const totalFreightVal = report.totals.find((x) => x.label === 'report.totalFreight')?.value ?? 0;
+    const totalExpVal = report.totals.find((x) => x.label === 'report.totalExpenses')?.value ?? 0;
     const gross = report.totals.find((x) => x.label === 'report.grossProfit')?.value ?? 0;
-    const profitRowLabel = 'Net Profit';
     const bachat = report.totals.find((x) => x.label === 'report.bachat')?.value ?? 0;
     const costs = report.totals.filter((x) => x.cost || x.label === '');
     const totals: [string, string][] = [
-      [profitRowLabel, plainMoney(gross)],
+      ['Total Freight', plainMoney(totalFreightVal)],
+      ['Total Expenses', `−${plainMoney(totalExpVal)}`],
+      ['Net Profit', plainMoney(gross)],
       ...costs.map((x): [string, string] => [x.text ?? t(x.label), x.empty ? '—' : plainMoney(Math.abs(x.value))]),
       ['Net Profit (Final)', plainMoney(bachat)],
     ];
-    const note = `Trip Net Profit = Market + Return − Diesel − Oil − Trip Expenses\nFinal Net Profit = Net Profit − Monthly Costs (Salary, Tyre, Munshiyana, Spare Parts, etc.)`;
+    const note = `Total Freight = Market + Return\nTotal Expenses = Diesel + Oil + Voucher + Other Expense\nTrip Net Profit = Total Freight − Total Expenses\nFinal Net Profit = Net Profit − Monthly Costs (Salary, Tyre, Munshiyana, Spare Parts, etc.)`;
     const badge = opts?.vehicle ? `${t('report.vehicleLabel')} ${opts.vehicle}` : undefined;
     return {
       title: t('report.monthlyReport'),

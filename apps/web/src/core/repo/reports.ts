@@ -72,11 +72,13 @@ const fmtAmt = (paisa: number) => {
 
 const isDieselCat = (name: string) => /diesel|ڈیزل/i.test(name);
 const isOilCat = (name: string) => /oil|mobil|lubricant|آئل/i.test(name);
+const isVoucherCat = (name: string) => /voucher|vouch|واؤچر/i.test(name);
 
 /**
  * Per-trip row for the monthly vehicle sheet:
- * - Fixed expense columns: Diesel (shows e.g. 5L = Rs 1,000), Oil, Other Expense (Name = Rs), Trip Expenses.
- * - Separate Litres column is removed.
+ * - Fixed cost columns: Diesel (shows e.g. 5L = Rs 1,000), Oil, Voucher.
+ * - Everything else goes under Other Expense (Name = Rs).
+ * - Explicitly shows Total Freight & Total Expenses before Net Profit (no double-counting!).
  */
 function tripColumns(v: CaseView) {
   const st = sheetTotals(v);
@@ -84,12 +86,15 @@ function tripColumns(v: CaseView) {
   const ret = v.adaReturn[0];
   const dieselRows = v.expenses.filter((e) => isDieselCat(e.category));
   const oilRows = v.expenses.filter((e) => !isDieselCat(e.category) && isOilCat(e.category));
-  const otherRows = v.expenses.filter((e) => !isDieselCat(e.category) && !isOilCat(e.category));
+  const voucherRows = v.expenses.filter((e) => !isDieselCat(e.category) && !isOilCat(e.category) && isVoucherCat(e.category));
+  const otherRows = v.expenses.filter((e) => !isDieselCat(e.category) && !isOilCat(e.category) && !isVoucherCat(e.category));
 
   const dieselAmt = sum(dieselRows.map((e) => e.amount));
   const dieselLitres = dieselRows.reduce((n, e) => n + (Number(String(e.quantity ?? '').replace(/,/g, '')) || 0), 0);
   const oilAmt = sum(oilRows.map((e) => e.amount));
+  const voucherAmt = sum(voucherRows.map((e) => e.amount));
   const otherAmt = sum(otherRows.map((e) => e.amount));
+  const totalFreight = st.outwardFreight + st.returnFreight;
 
   const dieselText = dieselLitres > 0
     ? `${dieselLitres.toLocaleString('en-US')}L = Rs ${fmtAmt(dieselAmt)}`
@@ -123,7 +128,9 @@ function tripColumns(v: CaseView) {
     dieselAmt,
     dieselLitres,
     dieselText,
+    totalFreight,
     oilAmt,
+    voucherAmt,
     otherAmt,
     otherText,
     tripExp: st.expenses,
@@ -151,18 +158,21 @@ export async function tripSheetReport(db: Db, cycles: CycleRow[], showVehicle: b
     .map((v, i) => ({ caseNo: cycles[i].caseNo, vehicle: cycles[i].vehicle, ...tripColumns(v) }))
     .sort((a, b) => (a.outwardDate ?? '').localeCompare(b.outwardDate ?? ''));
 
+  const freightSum = sum(rows.map((r) => r.totalFreight));
   const dieselSum = sum(rows.map((r) => r.dieselAmt));
   const oilSum = sum(rows.map((r) => r.oilAmt));
+  const voucherSum = sum(rows.map((r) => r.voucherAmt));
   const otherSum = sum(rows.map((r) => r.otherAmt));
   const hasOther = rows.some((r) => r.otherAmt > 0 || r.otherText !== '—');
   const tripExpSum = sum(rows.map((r) => r.tripExp));
 
   const totals: ReportTotal[] = [
-    { label: 'report.totalFreight', value: sum(rows.map((r) => r.market + r.returnFreight)) },
-    { label: 'expenseType.diesel', value: dieselSum },
-    { label: 'expenseType.oil', value: oilSum },
-    { label: 'report.tripExpenses', value: tripExpSum },
+    { label: 'report.totalFreight', text: 'Total Freight', value: freightSum },
+    { label: 'expenseType.diesel', text: 'Diesel', value: dieselSum },
+    { label: 'expenseType.oil', text: 'Oil', value: oilSum },
+    { label: 'report.voucher', text: 'Voucher', value: voucherSum },
     ...(hasOther ? [{ label: 'report.other', text: 'Other Expense', value: otherSum }] : []),
+    { label: 'report.totalExpenses', text: 'Total Expenses', value: tripExpSum },
     { label: 'report.grossProfit', text: 'Net Profit', value: sum(rows.map((r) => r.profit)), tone: 'good' },
   ];
 
@@ -177,10 +187,12 @@ export async function tripSheetReport(db: Db, cycles: CycleRow[], showVehicle: b
       col('returnStation', 'report.returnStation'),
       col('marketText', 'trip.market', 'text', 'Market'),
       col('returnText', 'trip.returnLoad', 'text', 'Return'),
+      col('totalFreight', 'report.totalFreight', 'money', 'Total Freight'),
       col('dieselText', 'expenseType.diesel', 'text', 'Diesel'),
       col('oilAmt', 'expenseType.oil', 'money', 'Oil'),
-      col('tripExp', 'report.tripExpenses', 'money', 'Trip Expenses'),
+      col('voucherAmt', 'report.voucher', 'money', 'Voucher'),
       ...(hasOther ? [col('otherText', 'report.other', 'text', 'Other Expense')] : []),
+      col('tripExp', 'report.totalExpenses', 'money', 'Total Expenses'),
       col('profit', 'fields.profit', 'money', 'Net Profit'),
     ],
     rows,
