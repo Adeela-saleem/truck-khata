@@ -64,9 +64,8 @@ export default function ProfilePage() {
     <div className="tk-profile-stage relative min-h-full">
       {/* Exclusive full-gaming animated background — ONLY visible on Profile page! */}
       <div className="tk-profile-bg" aria-hidden="true">
-        <div className="tk-profile-orb orb-1" />
-        <div className="tk-profile-orb orb-2" />
-        <div className="tk-profile-grid" />
+        <div className="tk-profile-wallpaper" />
+        <div className="tk-profile-scrim" />
         <div className="tk-profile-scanline" />
       </div>
       <div className="relative z-10">

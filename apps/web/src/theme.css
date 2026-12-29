@@ -503,94 +503,156 @@ html[lang='ur'] .lp [dir='ltr'] { font-family: 'Inter', system-ui, sans-serif; }
 html[lang='ur'] .lp h1.lp-h { font-size: clamp(32px, 4.4vw, 56px); }
 html[lang='ur'] .lp h2.lp-h { font-size: clamp(28px, 3.2vw, 42px); }
 
-/* === Clean Crisp Data Tabs + Exclusive FULL GAMING PROFILE Background === */
-@keyframes tk-row-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+/* === Snappy Gaming HUD Motion on ALL Tabs (clean background on data tabs!) === */
+@keyframes tk-title-slam {
+  0% { opacity: 0; transform: translateX(-24px) skewX(-10deg) scale(1.04); text-shadow: 0 0 24px rgb(193 241 29 / 0.85), -3px 0 0 rgb(0 255 204 / 0.55); }
+  55% { opacity: 1; transform: translateX(3px) skewX(2deg) scale(1); text-shadow: 0 0 14px rgb(193 241 29 / 0.5); }
+  100% { opacity: 1; transform: none; text-shadow: 0 0 10px rgb(193 241 29 / 0.2); }
 }
 
-@keyframes tk-heading-line {
-  from { transform: scaleX(0); opacity: 0; }
-  to { transform: scaleX(1); opacity: 1; }
+@keyframes tk-laser-sweep {
+  0% { transform: scaleX(0); opacity: 0; box-shadow: 0 0 0 rgb(193 241 29 / 0); }
+  45% { transform: scaleX(1.1); opacity: 1; box-shadow: 0 0 16px rgb(193 241 29 / 0.9), 0 0 32px rgb(193 241 29 / 0.4); }
+  100% { transform: scaleX(1); opacity: 1; box-shadow: 0 0 10px rgb(193 241 29 / 0.6); }
 }
 
-/* Keep ALL other tabs clean & razor-sharp for reading numbers */
+@keyframes tk-card-drop {
+  0% { opacity: 0; transform: translateY(22px) scale(0.96); filter: brightness(1.22); }
+  65% { opacity: 1; transform: translateY(-3px) scale(1.008); filter: brightness(1.05); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: brightness(1); }
+}
+
+@keyframes tk-row-snap {
+  0% { opacity: 0; transform: translateX(-18px); }
+  70% { opacity: 1; transform: translateX(2px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes tk-top-scan {
+  0% { transform: translateX(-100%); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translateX(220%); opacity: 0; }
+}
+
+@keyframes tk-neon-breathe {
+  0%, 100% { box-shadow: inset 0 0 0 1px rgb(193 241 29 / 0.24), 0 0 16px -6px rgb(193 241 29 / 0.3), 0 16px 36px -20px rgb(0 0 0 / 0.85); }
+  50% { box-shadow: inset 0 0 0 1px rgb(193 241 29 / 0.52), 0 0 24px -4px rgb(193 241 29 / 0.5), 0 18px 40px -18px rgb(0 0 0 / 0.9); }
+}
+
+/* Title slam + laser underline on every tab */
 .page-enter .page-head h1 {
   position: relative;
   display: inline-block;
-  animation: title-in .38s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: tk-title-slam .46s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 .page-enter .page-head h1::after {
   content: '';
   display: block;
-  height: 2px;
-  width: 38px;
-  margin-top: 5px;
+  height: 3px;
+  width: 68%;
+  min-width: 60px;
+  margin-top: 6px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #C1F11D, rgb(193 241 29 / 0.15));
+  background: linear-gradient(90deg, #C1F11D 0%, #86efac 55%, transparent 100%);
   transform-origin: left;
-  animation: tk-heading-line .5s cubic-bezier(0.22, 1, 0.36, 1) .1s backwards;
+  animation: tk-laser-sweep .54s cubic-bezier(0.22, 1, 0.36, 1) .1s backwards;
 }
 [dir='rtl'] .page-enter .page-head h1::after {
   transform-origin: right;
-  background: linear-gradient(270deg, #C1F11D, rgb(193 241 29 / 0.15));
+  background: linear-gradient(270deg, #C1F11D 0%, #86efac 55%, transparent 100%);
 }
+
+/* Power-up card entrance + laser sweep hover on every tab */
 .page-enter .card {
-  transition: box-shadow .22s ease, transform .22s cubic-bezier(0.22, 1, 0.36, 1), border-color .22s ease;
+  position: relative;
+  overflow: hidden;
+  animation: tk-card-drop .48s cubic-bezier(0.34, 1.56, 0.64, 1) backwards !important;
+  transition: transform .2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow .22s ease, border-color .22s ease;
 }
+.page-enter .card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 2px;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, #C1F11D, transparent);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.page-enter .card:nth-child(2) { animation-delay: 55ms !important; }
+.page-enter .card:nth-child(3) { animation-delay: 105ms !important; }
+.page-enter .card:nth-child(4) { animation-delay: 155ms !important; }
+.page-enter .card:nth-child(n + 5) { animation-delay: 200ms !important; }
+.page-enter .card:hover { transform: translateY(-3px); }
+.page-enter .card:hover::before { animation: tk-top-scan .75s ease-out forwards; }
+.dark .page-enter .card:hover {
+  animation: tk-neon-breathe 2.4s ease-in-out infinite;
+  border-color: rgb(193 241 29 / 0.48);
+}
+
+/* Kinetic table rows with neon left-edge radar bar on hover */
 .page-enter tbody tr {
-  animation: tk-row-in .28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: tk-row-snap .34s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  transition: background-color .14s ease, box-shadow .14s ease;
 }
+.page-enter tbody tr:nth-child(2) { animation-delay: 30ms; }
+.page-enter tbody tr:nth-child(3) { animation-delay: 60ms; }
+.page-enter tbody tr:nth-child(4) { animation-delay: 90ms; }
+.page-enter tbody tr:nth-child(5) { animation-delay: 120ms; }
+.page-enter tbody tr:nth-child(n + 6) { animation-delay: 150ms; }
+.dark .page-enter tbody tr:hover {
+  background-color: rgb(193 241 29 / 0.08) !important;
+  box-shadow: inset 3px 0 0 #C1F11D;
+}
+
+/* Arcade buttons & target-lock neon input focus */
 .page-enter :is(button, a) {
-  transition: transform .14s cubic-bezier(0.22, 1, 0.36, 1), background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
+  transition: transform .13s cubic-bezier(0.34, 1.56, 0.64, 1), background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
+}
+.page-enter button:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  box-shadow: 0 0 16px -4px rgb(193 241 29 / 0.42);
 }
 .page-enter :is(button, a):active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.93);
+  box-shadow: 0 0 22px rgb(193 241 29 / 0.7);
+}
+.page-enter :is(input, select, textarea):focus {
+  border-color: #C1F11D !important;
+  box-shadow: 0 0 0 2px rgb(193 241 29 / 0.32), 0 0 16px -2px rgb(193 241 29 / 0.42) !important;
+  outline: none;
 }
 
-/* === EXCLUSIVE FULL GAMING NEON BACKGROUND (ONLY on /profile!) === */
-@keyframes tk-grid-scroll {
-  0% { transform: perspective(520px) rotateX(62deg) translateY(0); }
-  100% { transform: perspective(520px) rotateX(62deg) translateY(48px); }
-}
-
-@keyframes tk-orb-drift-1 {
-  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.55; }
-  50% { transform: translate(90px, 50px) scale(1.18); opacity: 0.85; }
-}
-
-@keyframes tk-orb-drift-2 {
-  0%, 100% { transform: translate(0, 0) scale(1.05); opacity: 0.45; }
-  50% { transform: translate(-80px, -45px) scale(1.22); opacity: 0.78; }
+/* === EXCLUSIVE GAMING COCKPIT WALLPAPER SCENE (ONLY on /profile!) === */
+@keyframes tk-ken-burns {
+  0% { transform: scale(1) translate(0, 0); }
+  50% { transform: scale(1.08) translate(-1.5%, -1%); }
+  100% { transform: scale(1) translate(0, 0); }
 }
 
 @keyframes tk-scanline-roll {
   0% { transform: translateY(-20vh); opacity: 0; }
-  15% { opacity: 0.85; }
-  85% { opacity: 0.85; }
+  15% { opacity: 0.75; }
+  85% { opacity: 0.75; }
   100% { transform: translateY(115vh); opacity: 0; }
 }
 
 @keyframes tk-hero-pulse {
-  0%, 100% { box-shadow: 0 0 0 1px rgb(193 241 29 / 0.45), 0 0 32px -6px rgb(193 241 29 / 0.4), 0 20px 50px -24px rgb(0 0 0 / 0.9); }
-  50% { box-shadow: 0 0 0 1.5px rgb(193 241 29 / 0.85), 0 0 48px -4px rgb(193 241 29 / 0.65), 0 24px 60px -20px rgb(0 0 0 / 0.95); }
+  0%, 100% { box-shadow: 0 0 0 1px rgb(193 241 29 / 0.48), 0 0 34px -6px rgb(193 241 29 / 0.45), 0 22px 54px -22px rgb(0 0 0 / 0.92); }
+  50% { box-shadow: 0 0 0 1.5px rgb(193 241 29 / 0.9), 0 0 52px -4px rgb(193 241 29 / 0.72), 0 26px 64px -18px rgb(0 0 0 / 0.96); }
 }
 
 @keyframes tk-avatar-ring {
-  0%, 100% { box-shadow: 0 0 0 4px rgb(193 241 29 / 0.35), 0 0 22px rgb(193 241 29 / 0.45); transform: scale(1); }
-  50% { box-shadow: 0 0 0 7px rgb(193 241 29 / 0.65), 0 0 36px rgb(193 241 29 / 0.85); transform: scale(1.04); }
+  0%, 100% { box-shadow: 0 0 0 4px rgb(193 241 29 / 0.38), 0 0 24px rgb(193 241 29 / 0.48); transform: scale(1); }
+  50% { box-shadow: 0 0 0 7px rgb(193 241 29 / 0.72), 0 0 38px rgb(193 241 29 / 0.9); transform: scale(1.045); }
 }
 
 @keyframes tk-bar-energy {
-  0% { filter: brightness(1); box-shadow: 0 0 8px rgb(193 241 29 / 0.4); }
-  50% { filter: brightness(1.25); box-shadow: 0 0 16px rgb(193 241 29 / 0.85); }
-  100% { filter: brightness(1); box-shadow: 0 0 8px rgb(193 241 29 / 0.4); }
-}
-
-@keyframes tk-card-drop {
-  0% { opacity: 0; transform: translateY(24px) scale(0.96); }
-  65% { opacity: 1; transform: translateY(-3px) scale(1.01); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
+  0% { filter: brightness(1); box-shadow: 0 0 8px rgb(193 241 29 / 0.45); }
+  50% { filter: brightness(1.28); box-shadow: 0 0 18px rgb(193 241 29 / 0.9); }
+  100% { filter: brightness(1); box-shadow: 0 0 8px rgb(193 241 29 / 0.45); }
 }
 
 .tk-profile-bg {
@@ -599,59 +661,38 @@ html[lang='ur'] .lp h2.lp-h { font-size: clamp(28px, 3.2vw, 42px); }
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 0%, rgb(193 241 29 / 0.14) 0%, transparent 55%),
-              radial-gradient(ellipse at 85% 90%, rgb(16 185 129 / 0.16) 0%, transparent 55%);
 }
 
-.tk-profile-orb {
+.tk-profile-wallpaper {
   position: absolute;
-  border-radius: 999px;
-  filter: blur(85px);
-}
-.tk-profile-orb.orb-1 {
-  width: 460px;
-  height: 460px;
-  top: -120px;
-  left: 12%;
-  background: radial-gradient(circle, rgb(193 241 29 / 0.55), transparent 70%);
-  animation: tk-orb-drift-1 8s ease-in-out infinite;
-}
-.tk-profile-orb.orb-2 {
-  width: 420px;
-  height: 420px;
-  bottom: -100px;
-  right: 8%;
-  background: radial-gradient(circle, rgb(16 185 129 / 0.52), transparent 70%);
-  animation: tk-orb-drift-2 10s ease-in-out infinite;
+  inset: -4%;
+  background-image: url('/profile-gaming-bg.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  animation: tk-ken-burns 20s ease-in-out infinite;
 }
 
-.tk-profile-grid {
+.tk-profile-scrim {
   position: absolute;
-  left: -30%;
-  right: -30%;
-  bottom: -18%;
-  height: 68%;
-  background-image:
-    linear-gradient(rgb(193 241 29 / 0.28) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(193 241 29 / 0.22) 1px, transparent 1px);
-  background-size: 48px 48px;
-  transform-origin: center bottom;
-  animation: tk-grid-scroll 2.4s linear infinite;
-  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.95) 10%, transparent 92%);
-  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.95) 10%, transparent 92%);
+  inset: 0;
+  background: linear-gradient(180deg, rgb(10 12 14 / 0.52) 0%, rgb(10 12 14 / 0.72) 55%, rgb(10 12 14 / 0.86) 100%);
+}
+
+:root:not(.dark) .tk-profile-scrim {
+  background: linear-gradient(180deg, rgb(245 247 250 / 0.72) 0%, rgb(245 247 250 / 0.82) 100%);
 }
 
 .tk-profile-scanline {
   position: absolute;
   inset-inline: 0;
   top: 0;
-  height: 3px;
+  height: 2.5px;
   background: linear-gradient(90deg, transparent 0%, rgb(193 241 29 / 0.75) 50%, transparent 100%);
   box-shadow: 0 0 22px rgb(193 241 29 / 0.85);
-  animation: tk-scanline-roll 5.5s linear infinite;
+  animation: tk-scanline-roll 6s linear infinite;
 }
 
-/* Profile-only intense card glow & hero pulse */
 .tk-profile-stage .tk-profile-hero {
   animation: tk-hero-pulse 2.6s ease-in-out infinite;
 }
@@ -662,35 +703,25 @@ html[lang='ur'] .lp h2.lp-h { font-size: clamp(28px, 3.2vw, 42px); }
   animation: tk-bar-energy 2.2s ease-in-out infinite;
 }
 .tk-profile-stage .card {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  animation: tk-card-drop .5s cubic-bezier(0.34, 1.56, 0.64, 1) backwards !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 .dark .tk-profile-stage .card {
-  background: rgb(17 18 20 / 0.82);
-  border-color: rgb(193 241 29 / 0.22);
-}
-.dark .tk-profile-stage .card:hover {
-  transform: translateY(-4px);
-  border-color: rgb(193 241 29 / 0.62);
-  box-shadow: 0 0 28px -6px rgb(193 241 29 / 0.45), 0 18px 42px -20px rgb(0 0 0 / 0.9);
-}
-
-/* Light mode subtle tune so profile stays gorgeous in both themes */
-:root:not(.dark) .tk-profile-grid {
-  background-image:
-    linear-gradient(rgb(132 169 0 / 0.2) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(132 169 0 / 0.16) 1px, transparent 1px);
+  background: rgb(14 16 18 / 0.76);
+  border-color: rgb(193 241 29 / 0.25);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tk-profile-grid,
-  .tk-profile-orb,
+  .tk-profile-wallpaper,
   .tk-profile-scanline,
   .tk-profile-hero,
   .tk-profile-avatar,
   .tk-profile-bar,
-  .tk-profile-stage .card {
+  .page-enter .page-head h1,
+  .page-enter .page-head h1::after,
+  .page-enter tbody tr,
+  .page-enter .card,
+  .page-enter .card::before {
     animation: none !important;
   }
 }
