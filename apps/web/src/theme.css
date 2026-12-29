@@ -683,15 +683,7 @@ html[lang='ur'] .lp h2.lp-h { font-size: clamp(28px, 3.2vw, 42px); }
   background: linear-gradient(180deg, rgb(245 247 250 / 0.72) 0%, rgb(245 247 250 / 0.82) 100%);
 }
 
-.tk-profile-scanline {
-  position: absolute;
-  inset-inline: 0;
-  top: 0;
-  height: 2.5px;
-  background: linear-gradient(90deg, transparent 0%, rgb(193 241 29 / 0.75) 50%, transparent 100%);
-  box-shadow: 0 0 22px rgb(193 241 29 / 0.85);
-  animation: tk-scanline-roll 6s linear infinite;
-}
+
 
 .tk-profile-stage .tk-profile-hero {
   animation: tk-hero-pulse 2.6s ease-in-out infinite;
@@ -724,4 +716,21 @@ html[lang='ur'] .lp h2.lp-h { font-size: clamp(28px, 3.2vw, 42px); }
   .page-enter .card::before {
     animation: none !important;
   }
+}
+
+/* Wallpaper-matched Back to Tabs button on Profile */
+.tk-profile-back {
+  background: rgb(14 16 18 / 0.78);
+  color: #C1F11D;
+  border: 1px solid rgb(193 241 29 / 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 0 20px -6px rgb(193 241 29 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+.tk-profile-back:hover {
+  background: #C1F11D;
+  color: #111214;
+  border-color: #C1F11D;
+  box-shadow: 0 0 26px -2px rgb(193 241 29 / 0.85);
+  transform: translateY(-2px);
 }

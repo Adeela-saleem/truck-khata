@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Building2, KeyRound, LogOut, Save } from 'lucide-react';
+import { ArrowLeft, Building2, KeyRound, LogOut, Save } from 'lucide-react';
 import { AppError } from '../core/db/core';
 import { formatDate } from '../core/domain/dates';
 import { getCompany, getSetting } from '../core/repo/settings';
@@ -66,10 +66,21 @@ export default function ProfilePage() {
       <div className="tk-profile-bg" aria-hidden="true">
         <div className="tk-profile-wallpaper" />
         <div className="tk-profile-scrim" />
-        <div className="tk-profile-scanline" />
       </div>
       <div className="relative z-10">
-    <Page title={t('web.auth.profile.title')} subtitle={t('web.auth.profile.sub')}>
+    <Page
+      title={t('web.auth.profile.title')}
+      subtitle={t('web.auth.profile.sub')}
+      actions={
+        <Link
+          to="/"
+          className="tk-profile-back inline-flex items-center gap-2 h-10 px-4 rounded-xl text-[13.5px] font-semibold tracking-wide"
+        >
+          <ArrowLeft size={16} className="rtl:rotate-180" />
+          <span>Back to Tabs</span>
+        </Link>
+      }
+    >
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start max-w-[1800px]">
         <div className="xl:col-span-8 flex flex-col gap-5">
           {/* The person, as the page's one bright moment. */}
